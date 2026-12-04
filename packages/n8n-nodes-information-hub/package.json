@@ -1,0 +1,16 @@
+{
+  "name": "n8n-nodes-information-hub",
+  "version": "0.1.0",
+  "description": "Manage information-hub records and start workflows on record changes",
+  "keywords": ["n8n-community-node-package"],
+  "license": "MIT",
+  "files": ["dist"],
+  "scripts": { "build": "tsc -p tsconfig.json" },
+  "devDependencies": { "n8n-workflow": "^3.4.2", "typescript": "~5.9.3" },
+  "peerDependencies": { "n8n-workflow": ">=2 <4" },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": ["dist/credentials/InformationHubApi.credentials.js"],
+    "nodes": ["dist/nodes/InformationHub.node.js", "dist/nodes/InformationHubTrigger.node.js"]
+  }
+}

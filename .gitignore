@@ -1,0 +1,10 @@
+.cache/
+.env
+*.dump
+node_modules/
+.svelte-kit/
+build/
+dist/
+playwright-report/
+test-results/
+coverage/

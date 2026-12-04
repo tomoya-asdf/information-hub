@@ -1,0 +1,12 @@
+{
+  "name": "information-hub",
+  "license": "MIT",
+  "private": true,
+  "workspaces": ["web", "packages/n8n-nodes-information-hub"],
+  "scripts": {
+    "api:types": "openapi-typescript api/openapi.yaml -o shared/api.d.ts",
+    "check": "npm run check -w web && npm run build -w n8n-nodes-information-hub",
+    "test:e2e": "npm run test -w web"
+  },
+  "devDependencies": {"openapi-typescript": "^7.9.1", "typescript": "~5.9.3"}
+}

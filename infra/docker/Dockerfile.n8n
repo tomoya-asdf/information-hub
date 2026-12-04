@@ -1,0 +1,15 @@
+ARG N8N_IMAGE=docker.n8n.io/n8nio/n8n:stable
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY web/package.json web/
+COPY packages/n8n-nodes-information-hub/package.json packages/n8n-nodes-information-hub/
+RUN npm ci -w n8n-nodes-information-hub --include-workspace-root
+COPY api/openapi.yaml api/openapi.yaml
+COPY packages/n8n-nodes-information-hub packages/n8n-nodes-information-hub
+RUN npm run api:types && npm run build -w n8n-nodes-information-hub
+
+FROM ${N8N_IMAGE}
+COPY --from=build --chown=node:node /app/packages/n8n-nodes-information-hub/dist /opt/information-hub-nodes
+COPY LICENSE /usr/share/licenses/information-hub/LICENSE
+ENV N8N_CUSTOM_EXTENSIONS=/opt/information-hub-nodes

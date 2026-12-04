@@ -1,0 +1,68 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: ${HUB_DB_PASSWORD:?Run scripts/setup.ps1 or scripts/setup.sh, or configure HUB_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U hub -d hub']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    image: ${HUB_IMAGE_PREFIX:-information-hub}-api:${HUB_IMAGE_TAG:-local}
+    environment:
+      DATABASE_URL: postgres://hub:${HUB_DB_PASSWORD}@db:5432/hub?sslmode=disable
+      HUB_BOOTSTRAP_TOKEN: ${HUB_BOOTSTRAP_TOKEN:-}
+      HUB_PUBLIC_ORIGIN: ${HUB_PUBLIC_ORIGIN:-}
+      HUB_SECURE_COOKIES: ${HUB_SECURE_COOKIES:-false}
+      HUB_PRIVATE_OUTBOUND_HOSTS: ${HUB_PRIVATE_OUTBOUND_HOSTS:-n8n}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:8080/api/v1/health']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  gateway:
+    image: ${HUB_IMAGE_PREFIX:-information-hub}-gateway:${HUB_IMAGE_TAG:-local}
+    ports:
+      - '${HUB_BIND_ADDRESS:-127.0.0.1}:${HUB_PORT:-8080}:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1/api/v1/health']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  n8n:
+    image: ${HUB_IMAGE_PREFIX:-information-hub}-n8n:${HUB_IMAGE_TAG:-local}
+    profiles: [n8n]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
+      N8N_EDITOR_BASE_URL: ${N8N_PUBLIC_ORIGIN:-http://localhost:5678}
+      WEBHOOK_URL: ${N8N_PUBLIC_ORIGIN:-http://localhost:5678}
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
+      GENERIC_TIMEZONE: ${TZ:-Asia/Tokyo}
+      TZ: ${TZ:-Asia/Tokyo}
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+    ports:
+      - '${N8N_BIND_ADDRESS:-127.0.0.1}:${N8N_PORT:-5678}:5678'
+    volumes:
+      - n8n_data:/home/node/.n8n
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  n8n_data:

@@ -1,0 +1,16 @@
+FROM golang:1.25-alpine AS build
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY api ./api
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/information-hub ./cmd/information-hub
+
+FROM alpine:3.23
+RUN apk add --no-cache ca-certificates && addgroup -S hub && adduser -S -G hub hub
+COPY --from=build /out/information-hub /usr/local/bin/information-hub
+COPY LICENSE /usr/share/licenses/information-hub/LICENSE
+USER hub
+EXPOSE 8080
+ENTRYPOINT ["information-hub"]

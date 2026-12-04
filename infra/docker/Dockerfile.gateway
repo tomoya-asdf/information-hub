@@ -1,0 +1,15 @@
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY web/package.json web/
+COPY packages/n8n-nodes-information-hub/package.json packages/n8n-nodes-information-hub/
+RUN npm ci -w web --include-workspace-root
+COPY api/openapi.yaml api/openapi.yaml
+COPY web web
+RUN npm run api:types && npm run build -w web
+
+FROM nginx:1.28-alpine
+COPY infra/nginx/app.conf /etc/nginx/conf.d/default.conf
+COPY infra/nginx/site.inc /etc/nginx/site.inc
+COPY --from=build /app/web/build /usr/share/nginx/html
+COPY LICENSE /usr/share/licenses/information-hub/LICENSE

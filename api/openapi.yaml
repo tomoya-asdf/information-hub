@@ -1,0 +1,819 @@
+openapi: 3.1.0
+info:
+  title: information-hub
+  version: 0.1.0
+  description: REST API for self-hosted collections, dashboards, and automation.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+  - apiKey: []
+paths:
+  /health:
+    get:
+      operationId: "health"
+      summary: "Read database health"
+      security: []
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Health"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /openapi.yaml:
+    get:
+      operationId: "openApi"
+      summary: "Read the OpenAPI contract"
+      security: []
+      responses:
+        '200': {"description":"Success","content":{"application/yaml":{"schema":{"type":"string"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /setup:
+    get:
+      operationId: "setupStatus"
+      summary: "Read first-run status"
+      security: []
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SetupStatus"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    post:
+      operationId: "setup"
+      summary: "Create the initial administrator"
+      security: []
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/SetupInput"}}}}
+      responses:
+        '201': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/User"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /login:
+    post:
+      operationId: "login"
+      summary: "Start a user session"
+      security: []
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/UserInput"}}}}
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/User"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /logout:
+    post:
+      operationId: "logout"
+      summary: "End a user session"
+      security: [{"session":[]}]
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /me:
+    get:
+      operationId: "currentUser"
+      summary: "Read the authenticated user"
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/User"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections:
+    get:
+      operationId: "listCollections"
+      summary: "List collections and active schemas"
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Collection"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    post:
+      operationId: "createCollection"
+      summary: "Create a collection and schema version"
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CollectionInput"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '201': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Collection"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections/{collection}:
+    get:
+      operationId: "getCollection"
+      summary: "Read a collection"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Collection"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    put:
+      operationId: "updateCollection"
+      summary: "Update the collection and version changed schemas"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CollectionInput"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Collection"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    delete:
+      operationId: "deleteCollection"
+      summary: "Delete a collection"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections/{collection}/versions:
+    get:
+      operationId: "listSchemaVersions"
+      summary: "List schema history"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Version"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections/{collection}/records:
+    get:
+      operationId: "listRecords"
+      summary: "List records in a collection"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":500}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0}},{"name":"q","in":"query","required":false,"schema":{"type":"string"}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/QueryResult"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    post:
+      operationId: "createRecord"
+      summary: "Create a record"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/RecordInput"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '201': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Record"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections/{collection}/records/{record}:
+    get:
+      operationId: "getRecord"
+      summary: "Read one record"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}},{"name":"record","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Record"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    put:
+      operationId: "updateRecord"
+      summary: "Replace a record with revision checking"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}},{"name":"record","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/RecordInput"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Record"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    delete:
+      operationId: "deleteRecord"
+      summary: "Delete a record"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}},{"name":"record","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}},{"name":"revision","in":"query","required":false,"schema":{"type":"integer"}}]
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections/{collection}/upsert:
+    post:
+      operationId: "upsertRecord"
+      summary: "Upsert using an ID or a configured unique key"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/RecordInput"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Record"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections/{collection}/deduplicate:
+    post:
+      operationId: deduplicateRecords
+      summary: "Preview or delete records that share a key, in batches of up to 500"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Deduplication"}}}}
+      description: "Required role: editor or admin. Reference integrity is enforced when applying a cleanup."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/DeduplicationResult"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections/{collection}/batch:
+    post:
+      operationId: "batchRecords"
+      summary: "Commit ordered record operations atomically"
+      parameters: [{"name":"collection","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Batch"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Record"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /query:
+    post:
+      operationId: "runQuery"
+      summary: "Filter, sort and aggregate a collection"
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Query"}}}}
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/QueryResult"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /search:
+    get:
+      operationId: "search"
+      summary: "Search across collections"
+      parameters: [{"name":"q","in":"query","required":true,"schema":{"type":"string"}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":500}},{"name":"offset","in":"query","required":false,"schema":{"type":"integer","minimum":0}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/QueryResult"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /pages:
+    get:
+      operationId: "listPages"
+      summary: "List pages"
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Page"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /pages/{slug}:
+    put:
+      operationId: "savePage"
+      summary: "Save a Page"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Page"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+    delete:
+      operationId: "deletePage"
+      summary: "Delete a Page"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /queries:
+    get:
+      operationId: "listSavedQuerys"
+      summary: "List queries"
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/SavedQuery"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /queries/{slug}:
+    put:
+      operationId: "saveSavedQuery"
+      summary: "Save a SavedQuery"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/SavedQuery"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+    delete:
+      operationId: "deleteSavedQuery"
+      summary: "Delete a SavedQuery"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /templates:
+    get:
+      operationId: "listTemplates"
+      summary: "List templates"
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Template"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /templates/{slug}:
+    put:
+      operationId: "saveTemplate"
+      summary: "Save a Template"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Template"}}}}
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+    delete:
+      operationId: "deleteTemplate"
+      summary: "Delete a Template"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /queries/{slug}/run:
+    post:
+      operationId: "runSavedQuery"
+      summary: "Run a saved query"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/QueryResult"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /templates/{slug}/install:
+    post:
+      operationId: "installTemplate"
+      summary: "Install a template and its dependencies atomically"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      description: "Required role: editor or admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /templates/{slug}/workflow:
+    get:
+      operationId: "downloadWorkflow"
+      summary: "Download an n8n workflow skeleton"
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}},{"name":"hubUrl","in":"query","required":false,"schema":{"type":"string"}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"object","additionalProperties":true}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /export:
+    get:
+      operationId: "exportBundle"
+      summary: "Export settings, definitions, and optional records"
+      security: [{"session":[]}]
+      parameters: [{"name":"data","in":"query","required":false,"schema":{"type":"boolean"}}]
+      description: "Required role: admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Bundle"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /import:
+    post:
+      operationId: "importBundle"
+      summary: "Import a bundle atomically"
+      security: [{"session":[]}]
+      parameters: [{"name":"replace","in":"query","required":false,"schema":{"type":"boolean"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Bundle"}}}}
+      description: "Required role: admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /events:
+    get:
+      operationId: "streamEvents"
+      summary: "Resume the SSE stream with Last-Event-ID"
+      parameters: [{"name":"after","in":"query","required":false,"schema":{"type":"integer"}},{"name":"Last-Event-ID","in":"header","required":false,"schema":{"type":"string"}}]
+      responses:
+        '200': {"description":"Success","content":{"text/event-stream":{"schema":{"type":"string"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /events/history:
+    get:
+      operationId: "listEvents"
+      summary: "Read up to 100 record events after a cursor"
+      parameters: [{"name":"after","in":"query","required":false,"schema":{"type":"integer"}}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/EventHistory"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /api-keys:
+    get:
+      operationId: "listApiKeys"
+      summary: "List the current user's API keys"
+      security: [{"session":[]}]
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/ApiKey"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    post:
+      operationId: "createApiKey"
+      summary: "Issue an API key and reveal its secret once"
+      security: [{"session":[]}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ApiKeyInput"}}}}
+      responses:
+        '201': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ApiKey"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /api-keys/{id}:
+    delete:
+      operationId: "deleteApiKey"
+      summary: "Revoke an API key"
+      security: [{"session":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /users:
+    get:
+      operationId: "listUsers"
+      summary: "List users"
+      security: [{"session":[]}]
+      description: "Required role: admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/User"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    post:
+      operationId: "createUser"
+      summary: "Create a user"
+      security: [{"session":[]}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/UserInput"}}}}
+      description: "Required role: admin."
+      responses:
+        '201': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/User"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /users/{id}:
+    put:
+      operationId: "updateUser"
+      summary: "Set user role and optionally reset the password"
+      security: [{"session":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/UserUpdate"}}}}
+      description: "Required role: admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+    delete:
+      operationId: "deleteUser"
+      summary: "Delete a user"
+      security: [{"session":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      description: "Required role: admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /audit:
+    get:
+      operationId: "listAudit"
+      summary: "Read the latest audit entries"
+      security: [{"session":[]}]
+      parameters: [{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":500}}]
+      description: "Required role: admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Audit"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /webhooks:
+    get:
+      operationId: "listWebhooks"
+      summary: "List webhook subscriptions"
+      security: [{"session":[]}]
+      description: "Required role: admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Webhook"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    post:
+      operationId: "createWebhook"
+      summary: "Subscribe to record events and obtain a signing secret"
+      security: [{"session":[]}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/WebhookInput"}}}}
+      description: "Required role: admin."
+      responses:
+        '201': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Webhook"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /webhooks/{id}:
+    delete:
+      operationId: "deleteWebhook"
+      summary: "Delete a webhook"
+      security: [{"session":[]}]
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      description: "Required role: admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /webhook-deliveries:
+    get:
+      operationId: "listWebhookDeliveries"
+      summary: "List recent webhook deliveries"
+      security: [{"session":[]}]
+      description: "Required role: admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Delivery"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /integrations/n8n:
+    get:
+      operationId: "getN8nSettings"
+      summary: "Read the n8n connection origin"
+      security: [{"session":[]}]
+      description: "Required role: admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Settings"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+    put:
+      operationId: "saveN8nSettings"
+      summary: "Save the n8n connection origin"
+      security: [{"session":[]}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Settings"}}}}
+      description: "Required role: admin."
+      responses:
+        '204': {"description":"No content"}
+        'default': {"$ref":"#/components/responses/Error"}
+  /integrations/n8n/test:
+    post:
+      operationId: "testN8n"
+      summary: "Test the connection with a one-time n8n API key"
+      security: [{"session":[]}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/N8nRequest"}}}}
+      description: "Required role: admin."
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/N8nTest"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /integrations/n8n/workflows/{slug}:
+    post:
+      operationId: "createN8nWorkflow"
+      summary: "Install a template workflow in n8n"
+      security: [{"session":[]}]
+      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/N8nRequest"}}}}
+      description: "Required role: admin."
+      responses:
+        '201': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/N8nWorkflow"}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: hub_session}
+    apiKey: {type: http, scheme: bearer}
+  responses:
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Deduplication:
+      type: object
+      required: [fields]
+      properties:
+        fields: {type: array, minItems: 1, maxItems: 10, uniqueItems: true, items: {type: string}}
+        keep: {type: string, enum: [oldest, newest], default: oldest}
+        apply: {type: boolean, default: false}
+    DeduplicationResult:
+      type: object
+      required: [matches, deleted, records]
+      properties:
+        matches: {type: integer}
+        deleted: {type: integer}
+        records:
+          type: array
+          items:
+            type: object
+            required: [keepId, deleteId]
+            properties:
+              keepId: {type: string}
+              deleteId: {type: string}
+    Error:
+      type: "object"
+      required: ["error"]
+      properties:
+        error: {"type":"string"}
+    Health:
+      type: "object"
+      required: ["status"]
+      properties:
+        status: {"type":"string","enum":["ok"]}
+    SetupStatus:
+      type: "object"
+      required: ["configured"]
+      properties:
+        configured: {"type":"boolean"}
+    UserInput:
+      type: "object"
+      required: ["email","password"]
+      properties:
+        email: {"type":"string","format":"email"}
+        password: {"type":"string","format":"password"}
+        role: {"type":"string","enum":["admin","editor","viewer"]}
+    SetupInput:
+      type: "object"
+      required: ["email","password","token"]
+      properties:
+        email: {"type":"string"}
+        password: {"type":"string"}
+        token: {"type":"string"}
+    UserUpdate:
+      type: "object"
+      required: ["role"]
+      properties:
+        role: {"type":"string","enum":["admin","editor","viewer"]}
+        password: {"type":"string"}
+    User:
+      type: "object"
+      required: ["id","email","role","createdAt"]
+      properties:
+        id: {"type":"string"}
+        email: {"type":"string"}
+        role: {"type":"string","enum":["admin","editor","viewer"]}
+        createdAt: {"type":"string","format":"date-time"}
+    ApiKeyInput:
+      type: "object"
+      required: ["name","role"]
+      properties:
+        name: {"type":"string"}
+        role: {"type":"string","enum":["editor","viewer"]}
+    ApiKey:
+      type: "object"
+      required: ["id","name","role","createdAt"]
+      properties:
+        id: {"type":"string"}
+        name: {"type":"string"}
+        role: {"type":"string","enum":["editor","viewer"]}
+        createdAt: {"type":"string","format":"date-time"}
+        token: {"type":"string"}
+    Relation:
+      type: "object"
+      required: ["field","collection"]
+      properties:
+        field: {"type":"string"}
+        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        many: {"type":"boolean"}
+    CollectionInput:
+      type: "object"
+      required: ["name","schema"]
+      properties:
+        slug: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        name: {"type":"string"}
+        description: {"type":"string"}
+        schema: {"type":"object","additionalProperties":true}
+        unique: {"type":"array","items":{"type":"array","items":{"type":"string"}}}
+        relations: {"type":"array","items":{"$ref":"#/components/schemas/Relation"}}
+    Record:
+      type: "object"
+      required: ["id","collection","version","revision","data","createdAt","updatedAt"]
+      properties:
+        id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        version: {"type":"integer"}
+        revision: {"type":"integer"}
+        data: {"type":"object","additionalProperties":true}
+        createdAt: {"type":"string","format":"date-time"}
+        updatedAt: {"type":"string","format":"date-time"}
+    RecordInput:
+      type: "object"
+      required: ["data"]
+      properties:
+        id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        revision: {"type":"integer"}
+        data: {"type":"object","additionalProperties":true}
+        match: {"type":"array","items":{"type":"string"}}
+    Operation:
+      type: "object"
+      required: ["action"]
+      properties:
+        action: {"type":"string","enum":["create","update","upsert","delete"]}
+        id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        revision: {"type":"integer"}
+        data: {"type":"object","additionalProperties":true}
+        match: {"type":"array","items":{"type":"string"}}
+    Batch:
+      type: "object"
+      required: ["operations"]
+      properties:
+        operations: {"type":"array","items":{"$ref":"#/components/schemas/Operation"}}
+    Filter:
+      type: "object"
+      required: ["field","op"]
+      properties:
+        field: {"type":"string"}
+        op: {"type":"string","enum":["eq","ne","gt","gte","lt","lte","contains","exists","in"]}
+        value: {}
+    Sort:
+      type: "object"
+      required: ["field"]
+      properties:
+        field: {"type":"string"}
+        desc: {"type":"boolean"}
+    Metric:
+      type: "object"
+      required: ["op","as"]
+      properties:
+        op: {"type":"string","enum":["count","sum","avg","min","max"]}
+        field: {"type":"string"}
+        as: {"type":"string"}
+    Query:
+      type: "object"
+      required: ["collection"]
+      properties:
+        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        text: {"type":"string"}
+        filters: {"type":"array","items":{"$ref":"#/components/schemas/Filter"}}
+        sort: {"type":"array","items":{"$ref":"#/components/schemas/Sort"}}
+        groupBy: {"type":"array","items":{"type":"string"}}
+        metrics: {"type":"array","items":{"$ref":"#/components/schemas/Metric"}}
+        limit: {"type":"integer","minimum":1,"maximum":500}
+        offset: {"type":"integer","minimum":0}
+    QueryResult:
+      type: "object"
+      required: ["records","groups","total"]
+      properties:
+        records: {"type":"array","items":{"$ref":"#/components/schemas/Record"}}
+        groups: {"type":"array","items":{"type":"object","additionalProperties":true}}
+        total: {"type":"integer"}
+    SavedQuery:
+      type: "object"
+      required: ["slug","name","query"]
+      properties:
+        slug: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        name: {"type":"string"}
+        query: {"$ref":"#/components/schemas/Query"}
+    Widget:
+      type: "object"
+      required: ["id","type","title","x","y","w","h"]
+      properties:
+        id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown"]}
+        title: {"type":"string"}
+        x: {"type":"integer"}
+        y: {"type":"integer"}
+        w: {"type":"integer"}
+        h: {"type":"integer"}
+        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        savedQuery: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        query: {"$ref":"#/components/schemas/Query"}
+        options: {"type":"object","additionalProperties":true}
+    Page:
+      type: "object"
+      required: ["slug","name","widgets"]
+      properties:
+        slug: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        name: {"type":"string"}
+        description: {"type":"string"}
+        widgets: {"type":"array","items":{"$ref":"#/components/schemas/Widget"}}
+    Template:
+      type: "object"
+      required: ["slug","name","bundle"]
+      properties:
+        slug: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        name: {"type":"string"}
+        description: {"type":"string"}
+        instructions: {"type":"string"}
+        bundle: {"$ref":"#/components/schemas/Bundle"}
+        workflow: {"type":"string"}
+    DataSet:
+      type: "object"
+      required: ["collection","records"]
+      properties:
+        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        records: {"type":"array","items":{"$ref":"#/components/schemas/RecordInput"}}
+    Settings:
+      type: "object"
+      required: ["n8nUrl"]
+      properties:
+        n8nUrl: {"type":"string"}
+    Bundle:
+      type: "object"
+      required: ["format"]
+      properties:
+        format: {"type":"integer","const":1}
+        collections: {"type":"array","items":{"$ref":"#/components/schemas/CollectionInput"}}
+        queries: {"type":"array","items":{"$ref":"#/components/schemas/SavedQuery"}}
+        pages: {"type":"array","items":{"$ref":"#/components/schemas/Page"}}
+        data: {"type":"array","items":{"$ref":"#/components/schemas/DataSet"}}
+        templates: {"type":"array","items":{"$ref":"#/components/schemas/Template"}}
+        settings: {"$ref":"#/components/schemas/Settings"}
+    WebhookInput:
+      type: "object"
+      required: ["name","url"]
+      properties:
+        name: {"type":"string"}
+        url: {"type":"string"}
+        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+    Webhook:
+      type: "object"
+      required: ["id","name","url","createdAt"]
+      properties:
+        id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        name: {"type":"string"}
+        url: {"type":"string"}
+        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        secret: {"type":"string"}
+        createdAt: {"type":"string","format":"date-time"}
+    Delivery:
+      type: "object"
+      required: ["webhookId","eventId","attempts","state"]
+      properties:
+        webhookId: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        eventId: {"type":"integer"}
+        attempts: {"type":"integer"}
+        state: {"type":"string","enum":["pending","delivered","failed"]}
+        error: {"type":"string"}
+    Event:
+      type: "object"
+      required: ["id","type","collection","recordId","createdAt"]
+      properties:
+        id: {"type":"integer"}
+        type: {"type":"string","enum":["record.created","record.updated","record.deleted"]}
+        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        recordId: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        createdAt: {"type":"string","format":"date-time"}
+    EventHistory:
+      type: "object"
+      required: ["cursor","events"]
+      properties:
+        cursor: {"type":"integer"}
+        events: {"type":"array","items":{"$ref":"#/components/schemas/Event"}}
+    Audit:
+      type: "object"
+      required: ["id","actor","action","target","created_at"]
+      properties:
+        id: {"type":"integer"}
+        actor: {"type":"string"}
+        action: {"type":"string"}
+        target: {"type":"string"}
+        created_at: {"type":"string","format":"date-time"}
+    N8nRequest:
+      type: "object"
+      required: ["apiKey"]
+      properties:
+        apiKey: {"type":"string"}
+        hubUrl: {"type":"string"}
+    N8nTest:
+      type: "object"
+      required: ["connected"]
+      properties:
+        connected: {"type":"boolean"}
+    N8nWorkflow:
+      type: "object"
+      required: ["id","url"]
+      properties:
+        id: {"type":"string"}
+        url: {"type":"string"}
+    Collection:
+      type: "object"
+      required: ["slug","name","schema","description","version","count","createdAt"]
+      properties:
+        slug: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        name: {"type":"string"}
+        description: {"type":"string"}
+        schema: {"type":"object","additionalProperties":true}
+        unique: {"type":"array","items":{"type":"array","items":{"type":"string"}}}
+        relations: {"type":"array","items":{"$ref":"#/components/schemas/Relation"}}
+        version: {"type":"integer"}
+        count: {"type":"integer"}
+        createdAt: {"type":"string","format":"date-time"}
+    Version:
+      type: "object"
+      required: ["version","schema","createdAt"]
+      properties:
+        version: {"type":"integer"}
+        schema: {"type":"object","additionalProperties":true}
+        relations: {"type":"array","items":{"$ref":"#/components/schemas/Relation"}}
+        unique: {"type":"array","items":{"type":"array","items":{"type":"string"}}}
+        createdAt: {"type":"string","format":"date-time"}

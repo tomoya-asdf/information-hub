@@ -1,0 +1,478 @@
+package hub
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type Widget struct {
+	ID         string `json:"id"`
+	Type       string `json:"type"`
+	Title      string `json:"title"`
+	X          int    `json:"x"`
+	Y          int    `json:"y"`
+	W          int    `json:"w"`
+	H          int    `json:"h"`
+	Collection string `json:"collection,omitempty"`
+	SavedQuery string `json:"savedQuery,omitempty"`
+	Query      *Query `json:"query,omitempty"`
+	Options    Object `json:"options,omitempty"`
+}
+type Page struct {
+	Slug        string   `json:"slug"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Widgets     []Widget `json:"widgets"`
+}
+type SavedQuery struct {
+	Slug  string `json:"slug"`
+	Name  string `json:"name"`
+	Query Query  `json:"query"`
+}
+type Dataset struct {
+	Collection string        `json:"collection"`
+	Records    []RecordInput `json:"records"`
+}
+type Bundle struct {
+	Format      int               `json:"format"`
+	Collections []CollectionInput `json:"collections,omitempty"`
+	Queries     []SavedQuery      `json:"queries,omitempty"`
+	Pages       []Page            `json:"pages,omitempty"`
+	Data        []Dataset         `json:"data,omitempty"`
+	Templates   []Template        `json:"templates,omitempty"`
+	Settings    *Settings         `json:"settings,omitempty"`
+}
+type Template struct {
+	Slug         string `json:"slug"`
+	Name         string `json:"name"`
+	Description  string `json:"description,omitempty"`
+	Instructions string `json:"instructions,omitempty"`
+	Bundle       Bundle `json:"bundle"`
+	Workflow     string `json:"workflow,omitempty"`
+}
+type Settings struct {
+	N8NURL string `json:"n8nUrl"`
+}
+
+type resourceReader interface {
+	recordReader
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func resources[T any](ctx context.Context, db resourceReader, kind string) ([]T, error) {
+	rows, err := db.Query(ctx, `SELECT definition FROM resources WHERE kind=$1 ORDER BY slug`, kind)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (T, error) {
+		var result T
+		var raw []byte
+		if err := row.Scan(&raw); err != nil {
+			return result, err
+		}
+		return result, jsonValue(raw, &result)
+	})
+}
+
+func loadResource[T any](ctx context.Context, db resourceReader, kind, slug string) (T, error) {
+	var raw []byte
+	var result T
+	if err := db.QueryRow(ctx, `SELECT definition FROM resources WHERE kind=$1 AND slug=$2`, kind, slug).Scan(&raw); err != nil {
+		return result, err
+	}
+	return result, jsonValue(raw, &result)
+}
+
+func (s *Store) Pages(ctx context.Context) ([]Page, error) {
+	return resources[Page](ctx, s.Pool, "pages")
+}
+func (s *Store) Queries(ctx context.Context) ([]SavedQuery, error) {
+	return resources[SavedQuery](ctx, s.Pool, "queries")
+}
+func (s *Store) SavedQuery(ctx context.Context, slug string) (SavedQuery, error) {
+	return loadResource[SavedQuery](ctx, s.Pool, "queries", slug)
+}
+func (s *Store) Templates(ctx context.Context) ([]Template, error) {
+	defined, err := resources[Template](ctx, s.Pool, "templates")
+	if err != nil {
+		return nil, err
+	}
+	return append(StandardTemplates(), defined...), nil
+}
+func (s *Store) Template(ctx context.Context, slug string) (Template, error) {
+	for _, t := range StandardTemplates() {
+		if t.Slug == slug {
+			return t, nil
+		}
+	}
+	return loadResource[Template](ctx, s.Pool, "templates", slug)
+}
+
+func (s *Store) SaveResource(ctx context.Context, actor, kind, slug string, value any) error {
+	return s.Mutate(ctx, func(tx pgx.Tx) error {
+		if err := saveResource(ctx, tx, kind, slug, value); err != nil {
+			return err
+		}
+		return audit(ctx, tx, actor, kind+".save", slug)
+	})
+}
+
+func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) error {
+	if !ValidSlug(slug) {
+		return Invalid("識別子は 1〜64 文字の英小文字、数字、ハイフン、アンダースコアを使用してください")
+	}
+	switch v := value.(type) {
+	case Page:
+		v.Slug = slug
+		if !validateName(v.Name) || len(v.Widgets) > 50 || len(v.Description) > 5000 {
+			return Invalid("ページの名前、説明、またはウィジェット数が無効です")
+		}
+		if v.Widgets == nil {
+			v.Widgets = []Widget{}
+		}
+		ids := map[string]bool{}
+		for _, w := range v.Widgets {
+			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
+				return Invalid("ウィジェットの種類、配置、または識別子が無効です")
+			}
+			ids[w.ID] = true
+			if w.SavedQuery != "" {
+				if _, err := loadResource[SavedQuery](ctx, tx, "queries", w.SavedQuery); err != nil {
+					return err
+				}
+			}
+			if w.Collection != "" {
+				if err := requireCollection(ctx, tx, w.Collection); err != nil {
+					return err
+				}
+			}
+			if w.Query != nil {
+				if err := checkQuery(ctx, tx, *w.Query); err != nil {
+					return err
+				}
+			}
+		}
+		value = v
+	case SavedQuery:
+		v.Slug = slug
+		if !validateName(v.Name) {
+			return Invalid("クエリの名前を入力してください")
+		}
+		if err := checkQuery(ctx, tx, v.Query); err != nil {
+			return err
+		}
+		value = v
+	case Template:
+		v.Slug = slug
+		if !validateName(v.Name) || v.Bundle.Format != 1 || len(v.Bundle.Data) > 0 || len(v.Bundle.Templates) > 0 || v.Bundle.Settings != nil {
+			return Invalid("テンプレートにはコレクション、クエリ、ページだけを含めてください")
+		}
+		for _, standard := range StandardTemplates() {
+			if standard.Slug == slug {
+				return Conflict("標準テンプレートの識別子は予約されています")
+			}
+		}
+		if v.Workflow != "" && workflow(v.Workflow) == nil {
+			return Invalid("ワークフローの種類を確認してください")
+		}
+		if err := validateTemplate(v.Bundle, v.Workflow); err != nil {
+			return err
+		}
+		value = v
+	default:
+		return Invalid("リソースの種類が無効です")
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO resources(kind,slug,definition) VALUES($1,$2,$3) ON CONFLICT(kind,slug) DO UPDATE SET definition=excluded.definition`, kind, slug, value)
+	return err
+}
+
+func validateTemplate(b Bundle, automation string) error {
+	collections := map[string]bool{}
+	queries := map[string]bool{}
+	for _, c := range b.Collections {
+		if !ValidSlug(c.Slug) || collections[c.Slug] || !validateName(c.Name) {
+			return Invalid("テンプレート内のコレクション識別子か名前が無効です")
+		}
+		if _, err := compile(c.Definition); err != nil {
+			return err
+		}
+		collections[c.Slug] = true
+	}
+	if automation != "" && !collections[automation] {
+		return Invalid("ワークフローの対象コレクション %q を含めてください", automation)
+	}
+	for _, c := range b.Collections {
+		for _, r := range c.Relations {
+			if !collections[r.Collection] {
+				return Invalid("依存コレクション %q を含めてください", r.Collection)
+			}
+		}
+	}
+	for _, q := range b.Queries {
+		if !ValidSlug(q.Slug) || queries[q.Slug] || !validateName(q.Name) || !collections[q.Query.Collection] {
+			return Invalid("テンプレート内のクエリまたは依存コレクションを確認してください")
+		}
+		if err := q.Query.Validate(); err != nil {
+			return err
+		}
+		queries[q.Slug] = true
+	}
+	for _, page := range b.Pages {
+		for _, w := range page.Widgets {
+			if w.Collection != "" && !collections[w.Collection] || w.Query != nil && !collections[w.Query.Collection] || w.SavedQuery != "" && !queries[w.SavedQuery] {
+				return Invalid("ウィジェットに必要なコレクションと保存済みクエリを含めてください")
+			}
+		}
+	}
+	return nil
+}
+
+func requireCollection(ctx context.Context, db resourceReader, slug string) error {
+	var exists bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM collections WHERE slug=$1)`, slug).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return Missing("コレクションが見つかりません: " + slug)
+	}
+	return nil
+}
+func checkQuery(ctx context.Context, db resourceReader, q Query) error {
+	if err := q.Validate(); err != nil {
+		return err
+	}
+	return requireCollection(ctx, db, q.Collection)
+}
+
+func (s *Store) DeleteResource(ctx context.Context, actor, kind, slug string) error {
+	return s.Mutate(ctx, func(tx pgx.Tx) error {
+		if kind == "queries" {
+			var used bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM resources r WHERE kind='pages' AND EXISTS(SELECT FROM jsonb_array_elements(r.definition->'widgets') w WHERE w->>'savedQuery'=$1))`, slug).Scan(&used); err != nil {
+				return err
+			}
+			if used {
+				return Conflict("ページで使用中のクエリです")
+			}
+		}
+		result, err := tx.Exec(ctx, `DELETE FROM resources WHERE kind=$1 AND slug=$2`, kind, slug)
+		if err != nil {
+			return err
+		}
+		if result.RowsAffected() == 0 {
+			return Missing("リソースが見つかりません")
+		}
+		return audit(ctx, tx, actor, kind+".delete", slug)
+	})
+}
+
+func (s *Store) Export(ctx context.Context, data bool) (Bundle, error) {
+	b := Bundle{Format: 1}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		return b, err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, selectCollection+` ORDER BY c.slug`)
+	if err != nil {
+		return b, err
+	}
+	collections, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Collection, error) { return scanCollection(row) })
+	if err != nil {
+		return b, err
+	}
+	for _, c := range collections {
+		b.Collections = append(b.Collections, c.CollectionInput)
+		if !data {
+			continue
+		}
+		records, err := readRecords(ctx, tx, c.Slug)
+		if err != nil {
+			return b, err
+		}
+		dataset := Dataset{Collection: c.Slug, Records: make([]RecordInput, 0, len(records))}
+		for _, r := range records {
+			dataset.Records = append(dataset.Records, RecordInput{ID: r.ID, Data: r.Data})
+		}
+		b.Data = append(b.Data, dataset)
+	}
+	if b.Pages, err = resources[Page](ctx, tx, "pages"); err != nil {
+		return b, err
+	}
+	if b.Queries, err = resources[SavedQuery](ctx, tx, "queries"); err != nil {
+		return b, err
+	}
+	if b.Templates, err = resources[Template](ctx, tx, "templates"); err != nil {
+		return b, err
+	}
+	var settings Settings
+	settings, err = settingsFrom(ctx, tx)
+	if err != nil {
+		return b, err
+	}
+	if settings.N8NURL != "" {
+		b.Settings = &settings
+	}
+	return b, tx.Commit(ctx)
+}
+
+func (s *Store) Import(ctx context.Context, actor string, b Bundle, replace bool) error {
+	if b.Format != 1 {
+		return Invalid("Import ファイルの format は 1 にしてください")
+	}
+	planned := map[string]bool{}
+	for _, c := range b.Collections {
+		if planned[c.Slug] {
+			return Invalid("コレクション識別子が重複しています")
+		}
+		planned[c.Slug] = true
+	}
+	return s.Mutate(ctx, func(tx pgx.Tx) error {
+		for _, c := range b.Collections {
+			old, err := scanCollection(tx.QueryRow(ctx, selectCollection+` WHERE c.slug=$1`, c.Slug))
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			var existing string
+			if err == nil {
+				if !replace {
+					var equivalent bool
+					if err = tx.QueryRow(ctx, `SELECT definition=$3::jsonb FROM schema_versions WHERE collection=$1 AND version=$2`, old.Slug, old.Version, c.Definition).Scan(&equivalent); err != nil {
+						return err
+					}
+					if equivalent && old.Name == c.Name && old.Description == c.Description {
+						continue
+					}
+					return Conflict("コレクションが既に存在します: " + c.Slug)
+				}
+				existing = c.Slug
+			}
+			if _, err = saveCollection(ctx, tx, existing, c, planned); err != nil {
+				return err
+			}
+		}
+		for _, q := range b.Queries {
+			if err := importResource(ctx, tx, "queries", q.Slug, q, replace); err != nil {
+				return err
+			}
+		}
+		for _, p := range b.Pages {
+			p.Widgets = slices.Clone(p.Widgets)
+			if p.Widgets == nil {
+				p.Widgets = []Widget{}
+			}
+			if err := importResource(ctx, tx, "pages", p.Slug, p, replace); err != nil {
+				return err
+			}
+		}
+		for _, t := range b.Templates {
+			if err := importResource(ctx, tx, "templates", t.Slug, t, replace); err != nil {
+				return err
+			}
+		}
+		if b.Settings != nil {
+			if err := saveSettings(ctx, tx, *b.Settings); err != nil {
+				return err
+			}
+		}
+		for _, set := range b.Data {
+			c, err := scanCollection(tx.QueryRow(ctx, selectCollection+` WHERE c.slug=$1`, set.Collection))
+			if err != nil {
+				return err
+			}
+			schema, err := compile(c.Definition)
+			if err != nil {
+				return err
+			}
+			for _, r := range set.Records {
+				if r.ID == "" {
+					return Invalid("Import レコードには ID が必要です")
+				}
+				action := "create"
+				if replace {
+					action = "upsert"
+				}
+				r.Revision = 0
+				r.Match = nil
+				record, kind, err := writeRecord(ctx, tx, c, schema, Operation{Action: action, RecordInput: r})
+				if err != nil {
+					return err
+				}
+				if err = publish(ctx, tx, kind, c.Slug, record.ID); err != nil {
+					return err
+				}
+			}
+		}
+		return audit(ctx, tx, actor, "bundle.import", "workspace")
+	})
+}
+
+func importResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any, replace bool) error {
+	if !replace {
+		var same bool
+		err := tx.QueryRow(ctx, `SELECT definition=$3::jsonb FROM resources WHERE kind=$1 AND slug=$2`, kind, slug, value).Scan(&same)
+		if err == nil {
+			if same {
+				return nil
+			}
+			return Conflict("識別子が既に使用されています: " + slug)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
+	return saveResource(ctx, tx, kind, slug, value)
+}
+
+func settingsFrom(ctx context.Context, db resourceReader) (Settings, error) {
+	var in Settings
+	err := db.QueryRow(ctx, `SELECT n8n_url FROM integration_settings WHERE id`).Scan(&in.N8NURL)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return in, err
+}
+func (s *Store) Settings(ctx context.Context) (Settings, error) { return settingsFrom(ctx, s.Pool) }
+func (s *Store) SaveSettings(ctx context.Context, actor string, in Settings) error {
+	return s.Mutate(ctx, func(tx pgx.Tx) error {
+		if err := saveSettings(ctx, tx, in); err != nil {
+			return err
+		}
+		return audit(ctx, tx, actor, "integration.save", "n8n")
+	})
+}
+func saveSettings(ctx context.Context, tx pgx.Tx, in Settings) error {
+	if in.N8NURL != "" {
+		u, err := parseURL(strings.TrimRight(in.N8NURL, "/"))
+		if err != nil || u.Path != "" || u.RawQuery != "" {
+			return Invalid("n8n にはオリジン URL を指定してください")
+		}
+		in.N8NURL = u.String()
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO integration_settings(id,n8n_url) VALUES(true,$1) ON CONFLICT(id) DO UPDATE SET n8n_url=excluded.n8n_url`, in.N8NURL)
+	return err
+}
+
+func (t Template) WorkflowJSON(hubURL string) (json.RawMessage, error) {
+	w := workflow(t.Workflow)
+	if w == nil {
+		return nil, Missing("ワークフローがありません")
+	}
+	if hubURL != "" {
+		u, err := parseURL(hubURL)
+		if err != nil || u.Path != "" || u.RawQuery != "" {
+			return nil, Invalid("information-hub のオリジン URL を入力してください")
+		}
+		for _, n := range w["nodes"].([]Object) {
+			if n["name"] == "Save to information-hub" {
+				n["parameters"].(Object)["url"] = u.String() + "/api/v1/collections/" + t.Workflow + "/upsert"
+			}
+		}
+	}
+	return json.Marshal(w)
+}

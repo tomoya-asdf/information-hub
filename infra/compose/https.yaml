@@ -1,0 +1,8 @@
+services:
+  gateway:
+    ports: !override
+      - '${HUB_BIND_ADDRESS:-127.0.0.1}:${HUB_HTTPS_PORT:-8443}:443'
+    volumes:
+      - ./infra/nginx/tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${HUB_TLS_CERT:-./certs/fullchain.pem}:/etc/nginx/tls/fullchain.pem:ro
+      - ${HUB_TLS_KEY:-./certs/privkey.pem}:/etc/nginx/tls/privkey.pem:ro

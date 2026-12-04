@@ -1,0 +1,10 @@
+.git
+.cache
+.env
+**/node_modules
+**/.svelte-kit
+**/build
+**/dist
+**/test-results
+**/playwright-report
+*.dump
