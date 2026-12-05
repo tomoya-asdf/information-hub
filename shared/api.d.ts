@@ -477,7 +477,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download an n8n workflow skeleton */
+        /** Download an n8n template workflow */
         get: operations["downloadWorkflow"];
         put?: never;
         post?: never;
@@ -978,8 +978,16 @@ export interface components {
             name: string;
             description?: string;
             instructions?: string;
+            setupSteps?: string[];
             bundle: components["schemas"]["Bundle"];
             workflow?: string;
+            /** @description Configured iCloud import links for the iPhone events template */
+            readonly shortcutLinks?: {
+                /** Format: uri */
+                direct?: string;
+                /** Format: uri */
+                n8n?: string;
+            };
         };
         DataSet: {
             collection: string;
@@ -1044,6 +1052,11 @@ export interface components {
         N8nRequest: {
             apiKey: string;
             hubUrl?: string;
+            /** @description Feed URL or monitoring target for a scheduled template */
+            sourceUrl?: string;
+            intervalMinutes?: number;
+            /** @enum {string} */
+            mailSource?: "gmail" | "imap" | "webhook";
         };
         N8nTest: {
             connected: boolean;
@@ -1898,6 +1911,12 @@ export interface operations {
         parameters: {
             query?: {
                 hubUrl?: string;
+                /** @description Feed URL or monitoring target for a scheduled template */
+                sourceUrl?: string;
+                /** @description Schedule interval for a scheduled template */
+                intervalMinutes?: number;
+                /** @description Trigger for the mail events template */
+                mailSource?: "gmail" | "imap" | "webhook";
             };
             header?: never;
             path: {

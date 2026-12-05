@@ -53,7 +53,11 @@ func TestWorkspaceIntegration(t *testing.T) {
 	store := &hub.Store{Pool: pool}
 	outbound := hub.NewOutbound("127.0.0.1")
 	bootstrap := strings.Repeat("t", 64)
-	server := httptest.NewServer(httpapi.New(store, outbound, httpapi.Config{BootstrapToken: bootstrap}))
+	shortcuts := httpapi.IPhoneShortcutLinks{
+		Direct: "https://www.icloud.com/shortcuts/11111111111111111111111111111111",
+		N8N:    "https://www.icloud.com/shortcuts/22222222222222222222222222222222",
+	}
+	server := httptest.NewServer(httpapi.New(store, outbound, httpapi.Config{BootstrapToken: bootstrap, IPhoneShortcuts: shortcuts}))
 	defer server.Close()
 	workerContext, stopWorker := context.WithCancel(ctx)
 	workerDone := make(chan struct{})
@@ -109,6 +113,22 @@ func TestWorkspaceIntegration(t *testing.T) {
 	must("POST", "/setup", hub.Object{"email": "owner@example.com", "password": "integration-password", "token": bootstrap}, 201, nil)
 	must("POST", "/setup", hub.Object{"email": "extra@example.com", "password": "integration-password", "token": bootstrap}, 409, nil)
 	must("GET", "/collections", nil, 200, nil)
+	var templates []struct {
+		Slug          string
+		ShortcutLinks *httpapi.IPhoneShortcutLinks
+	}
+	must("GET", "/templates", nil, 200, &templates)
+	foundIPhone := false
+	for _, template := range templates {
+		if template.Slug == "iphone-events" {
+			foundIPhone = template.ShortcutLinks != nil && *template.ShortcutLinks == shortcuts
+		} else if template.ShortcutLinks != nil {
+			t.Fatalf("unexpected iPhone shortcut links for %q", template.Slug)
+		}
+	}
+	if !foundIPhone {
+		t.Fatal("missing configured shortcuts on the iPhone events template")
+	}
 	var viewer hub.APIKey
 	must("POST", "/api-keys", hub.APIKey{Name: "reader", Role: "viewer"}, 201, &viewer)
 	request("POST", "/collections", hub.Object{}, 403, nil, viewer.Token)
@@ -182,14 +202,40 @@ func TestWorkspaceIntegration(t *testing.T) {
 	if !bytes.Contains(workflow, []byte(server.URL+"/api/v1/collections/owntracks/upsert")) {
 		t.Fatalf("workflow does not use the information-hub URL: %s", workflow)
 	}
+	if !bytes.Contains(workflow, []byte(`"authentication":"basicAuth"`)) {
+		t.Fatalf("OwnTracks requires an HTTP Basic Auth webhook: %s", workflow)
+	}
+	must("GET", "/templates/rss-items/workflow?sourceUrl=https%3A%2F%2Ffeeds.example.com%2Fnews.xml&intervalMinutes=12", nil, 200, &workflow)
+	if !bytes.Contains(workflow, []byte(`"url":"https://feeds.example.com/news.xml"`)) ||
+		!bytes.Contains(workflow, []byte(`"minutesInterval":12`)) {
+		t.Fatalf("RSS workflow does not use the requested settings: %s", workflow)
+	}
+	must("GET", "/templates/http-monitor/workflow?intervalMinutes=60", nil, 400, nil)
+	for source, trigger := range map[string]string{"gmail": "gmailTrigger", "imap": "emailReadImap"} {
+		must("GET", "/templates/mail-events/workflow?mailSource="+source, nil, 200, &workflow)
+		if !bytes.Contains(workflow, []byte(`"type":"n8n-nodes-base.`+trigger+`"`)) {
+			t.Fatalf("missing %s trigger in the mail workflow: %s", trigger, workflow)
+		}
+	}
+	must("GET", "/templates/mail-events/workflow?mailSource=unknown", nil, 400, nil)
 	n8n := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/workflows" || r.Header.Get("X-N8N-API-KEY") != "one-time-test-key" {
 			w.WriteHeader(401)
 			return
 		}
 		if r.Method == "POST" {
-			var workflow hub.Object
-			if json.NewDecoder(r.Body).Decode(&workflow) != nil || workflow["nodes"] == nil || workflow["connections"] == nil {
+			var workflow struct {
+				Name        string
+				Nodes       json.RawMessage
+				Connections json.RawMessage
+			}
+			if json.NewDecoder(r.Body).Decode(&workflow) != nil || workflow.Nodes == nil || workflow.Connections == nil {
+				w.WriteHeader(400)
+				return
+			}
+			if strings.HasSuffix(workflow.Name, "HTTP 監視") &&
+				(!bytes.Contains(workflow.Nodes, []byte(`"url":"https://status.example.com/health"`)) ||
+					!bytes.Contains(workflow.Nodes, []byte(`"minutesInterval":15`))) {
 				w.WriteHeader(400)
 				return
 			}
@@ -203,6 +249,10 @@ func TestWorkspaceIntegration(t *testing.T) {
 	must("PUT", "/integrations/n8n", hub.Settings{N8NURL: n8n.URL}, 204, nil)
 	must("POST", "/integrations/n8n/test", hub.Object{"apiKey": "one-time-test-key"}, 200, nil)
 	must("POST", "/integrations/n8n/workflows/owntracks", hub.Object{"apiKey": "one-time-test-key", "hubUrl": "https://hub.example.com"}, 201, nil)
+	must("POST", "/integrations/n8n/workflows/http-monitor", hub.Object{
+		"apiKey": "one-time-test-key", "hubUrl": "https://hub.example.com",
+		"sourceUrl": "https://status.example.com/health", "intervalMinutes": 15,
+	}, 201, nil)
 	var history struct {
 		Cursor int64
 		Events []hub.Event

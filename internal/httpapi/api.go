@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,12 @@ type Config struct {
 	BootstrapTokenFile string
 	SecureCookies      bool
 	PublicOrigin       string
+	IPhoneShortcuts    IPhoneShortcutLinks
+}
+
+type IPhoneShortcutLinks struct {
+	Direct string `json:"direct,omitempty"`
+	N8N    string `json:"n8n,omitempty"`
 }
 
 type server struct {
@@ -45,7 +52,26 @@ type contextKey int
 
 const principalKey contextKey = 0
 
+var iCloudShortcutPath = regexp.MustCompile(`^/shortcuts/[A-Za-z0-9_-]{1,128}$`)
+
+func iCloudShortcutURL(value, setting string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme != "https" || u.User != nil ||
+		(!strings.EqualFold(u.Host, "www.icloud.com") && !strings.EqualFold(u.Host, "icloud.com")) ||
+		!iCloudShortcutPath.MatchString(strings.TrimSuffix(u.EscapedPath(), "/")) {
+		slog.Warn("invalid iCloud shortcut link", "setting", setting)
+		return ""
+	}
+	return "https://www.icloud.com" + strings.TrimSuffix(u.EscapedPath(), "/")
+}
+
 func New(store *hub.Store, outbound *hub.Outbound, config Config) http.Handler {
+	config.IPhoneShortcuts.Direct = iCloudShortcutURL(config.IPhoneShortcuts.Direct, "HUB_IPHONE_SHORTCUT_DIRECT_URL")
+	config.IPhoneShortcuts.N8N = iCloudShortcutURL(config.IPhoneShortcuts.N8N, "HUB_IPHONE_SHORTCUT_N8N_URL")
 	s := &server{store: store, outbound: outbound, config: config, attempts: make(map[string][]time.Time)}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Recoverer, security)

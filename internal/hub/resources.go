@@ -48,12 +48,13 @@ type Bundle struct {
 	Settings    *Settings         `json:"settings,omitempty"`
 }
 type Template struct {
-	Slug         string `json:"slug"`
-	Name         string `json:"name"`
-	Description  string `json:"description,omitempty"`
-	Instructions string `json:"instructions,omitempty"`
-	Bundle       Bundle `json:"bundle"`
-	Workflow     string `json:"workflow,omitempty"`
+	Slug         string   `json:"slug"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description,omitempty"`
+	Instructions string   `json:"instructions,omitempty"`
+	SetupSteps   []string `json:"setupSteps,omitempty"`
+	Bundle       Bundle   `json:"bundle"`
+	Workflow     string   `json:"workflow,omitempty"`
 }
 type Settings struct {
 	N8NURL string `json:"n8nUrl"`
@@ -458,8 +459,8 @@ func saveSettings(ctx context.Context, tx pgx.Tx, in Settings) error {
 	return err
 }
 
-func (t Template) WorkflowJSON(hubURL string) (json.RawMessage, error) {
-	w, err := workflow(t.Workflow, hubURL)
+func (t Template) WorkflowJSON(options WorkflowOptions) (json.RawMessage, error) {
+	w, err := workflow(t.Workflow, options)
 	if err != nil {
 		return nil, err
 	}

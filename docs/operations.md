@@ -17,6 +17,34 @@
 - n8n 用テンプレートは、n8n から接続できる information-hub の URL を入力して JSON をダウンロードし、n8n で読み込みます。有効化の前に n8n 側で資格情報を割り当てます。information-hub から到達できる n8n に直接送る場合は、**設定 → n8n** にその HTTPS オリジンを保存し、n8n API キーで接続をテストします。
 - 専用ノードは `npm ci`、`npm run api:types`、`npm run build -w n8n-nodes-information-hub` でビルドします。ノードの `dist` を外部 n8n の `N8N_CUSTOM_EXTENSIONS` に配置して再起動し、ノード資格情報に Base URL と information-hub の API キーを設定します。
 
+## テンプレートの設定を進める
+
+- **テンプレートを導入** で保存先とダッシュボードを作成し、詳細の **設定手順** で接続先とテスト方法を確認できます。
+- 接続先 n8n の API が利用できる場合は **導入して n8n に作成** からまとめて作成できます。RSS と HTTP 監視では、画面で入力した URL と実行間隔がダウンロードと直接作成の両方に反映されます。 [n8n のスケジュール設定](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.scheduletrigger/)
+- メールは Gmail、iCloud メール、既存の Webhook から取り込み元を選べます。Gmail と iCloud メールでは受信トリガーと保存項目を自動設定します。各アカウントの資格情報を n8n で割り当てます。 [Gmail Trigger](https://docs.n8n.io/integrations/builtin/trigger-nodes/n8n-nodes-base.gmailtrigger/) · [iCloud メールの IMAP 設定](https://support.apple.com/ja-jp/102525)
+- OwnTracks では、テンプレート詳細に HTTPS の本番 Webhook URL を入れ、**OwnTracks で設定を開く** から HTTP モードを設定できます。端末で外部設定の取り込みを許可し、Basic Auth のユーザー名とパスワードを入力してください。 [OwnTracks の設定インポート](https://owntracks.org/booklet/features/remoteconfig/) · [OwnTracks の設定と認証](https://owntracks.org/booklet/features/security/)
+- GitHub の Webhook は、転送前に GitHub の署名を検証できる受信側を用意します。 [GitHub の Webhook 署名検証](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
+
+## iPhone ショートカットを配布する
+
+管理者が各ショートカットを iPhone で一度作成して共有すると、ほかの端末では **テンプレート → iPhone イベント** から追加できます。両方を使う場合は、共通の日付や ID を生成する部分を作り、ショートカットを複製して送信方法を切り替えます。
+
+| 用途 | POST の送信先 | 認証 | JSON 本文 |
+| --- | --- | --- | --- |
+| n8n なし | information-hub の `/api/v1/collections/iphone-events/records` | `Authorization` に `Bearer <編集者 API キー>` | `{"data":{"externalId":"…","title":"…","timestamp":"…","category":"shortcut"}}` |
+| n8n 用 | 有効化した **Receive Event** ノードの Production URL | 例として `Authorization` に `Bearer <Webhook の秘密情報>` を使い、n8n の Header Auth も同じ値に設定 | `{"id":"…","title":"…","timestamp":"…","category":"shortcut"}` |
+
+1. 各ショートカットの **URLの内容を取得** で POST と JSON を指定します。日時はタイムゾーン付き ISO 8601 に整形し、ID は実行ごとに作成します。
+2. URL と認証値を参照するテキストを **読み込み時の質問** に指定します。既定の回答は空欄にし、配布用ショートカットに API キーや Webhook の秘密情報を保存しないようにします。 [Apple の読み込み時の質問](https://support.apple.com/en-mide/guide/shortcuts/apdf330fd3a0/ios)
+3. iPhone のショートカットエディタの共有メニューで **iCloudリンクをコピー** を選び、用途に対応するリンクを VPS の `.env` に設定します。設定した用途のボタンが表示されます。 [Apple の共有手順](https://support.apple.com/ja-jp/guide/shortcuts/-apdf01f8c054/ios)
+
+```dotenv
+HUB_IPHONE_SHORTCUT_DIRECT_URL=https://www.icloud.com/shortcuts/<直送用の共有ID>
+HUB_IPHONE_SHORTCUT_N8N_URL=https://www.icloud.com/shortcuts/<n8n用の共有ID>
+```
+
+この機能を含むイメージで `docker compose up -d --no-build --wait api gateway` を実行し、設定を反映します。自動実行するには、iPhone のショートカットアプリで「メール」や「メッセージ」などの受信条件を選び、追加したショートカットをパーソナルオートメーションに割り当てます。[Apple の受信トリガー設定](https://support.apple.com/en-jo/guide/shortcuts/apdd711f9dff/ios)
+
 ## 開発
 
 Go 1.25、Node.js 24、PostgreSQL を使用します。`DATABASE_URL` と `HUB_BOOTSTRAP_TOKEN` を設定し、`go run ./cmd/information-hub` と `npm run dev -w web` を起動します。依存関係と API 型は `npm ci` と `npm run api:types` で用意します。

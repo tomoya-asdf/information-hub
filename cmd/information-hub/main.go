@@ -69,7 +69,17 @@ func run() error {
 	if addr == "" {
 		addr = ":8080"
 	}
-	server := &http.Server{Addr: addr, Handler: httpapi.New(store, outbound, httpapi.Config{BootstrapToken: bootstrap, BootstrapTokenFile: bootstrapFile, SecureCookies: secure, PublicOrigin: os.Getenv("HUB_PUBLIC_ORIGIN")}), BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+	config := httpapi.Config{
+		BootstrapToken:     bootstrap,
+		BootstrapTokenFile: bootstrapFile,
+		SecureCookies:      secure,
+		PublicOrigin:       os.Getenv("HUB_PUBLIC_ORIGIN"),
+		IPhoneShortcuts: httpapi.IPhoneShortcutLinks{
+			Direct: os.Getenv("HUB_IPHONE_SHORTCUT_DIRECT_URL"),
+			N8N:    os.Getenv("HUB_IPHONE_SHORTCUT_N8N_URL"),
+		},
+	}
+	server := &http.Server{Addr: addr, Handler: httpapi.New(store, outbound, config), BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
 	serverErrors := make(chan error, 1)
 	go func() { slog.Info("listening", "address", addr); serverErrors <- server.ListenAndServe() }()
 	select {

@@ -296,8 +296,13 @@ paths:
   /templates/{slug}/workflow:
     get:
       operationId: "downloadWorkflow"
-      summary: "Download an n8n workflow skeleton"
-      parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}},{"name":"hubUrl","in":"query","required":false,"schema":{"type":"string"}}]
+      summary: "Download an n8n template workflow"
+      parameters:
+        - {"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}
+        - {"name":"hubUrl","in":"query","schema":{"type":"string"}}
+        - {"name":"sourceUrl","in":"query","description":"Feed URL or monitoring target for a scheduled template","schema":{"type":"string"}}
+        - {"name":"intervalMinutes","in":"query","description":"Schedule interval for a scheduled template","schema":{"type":"integer","minimum":1,"maximum":59}}
+        - {"name":"mailSource","in":"query","description":"Trigger for the mail events template","schema":{"type":"string","enum":["gmail","imap","webhook"]}}
       responses:
         '200': {"description":"Success","content":{"application/json":{"schema":{"type":"object","additionalProperties":true}}}}
         'default': {"$ref":"#/components/responses/Error"}
@@ -704,8 +709,16 @@ components:
         name: {"type":"string"}
         description: {"type":"string"}
         instructions: {"type":"string"}
+        setupSteps: {"type":"array","items":{"type":"string"}}
         bundle: {"$ref":"#/components/schemas/Bundle"}
         workflow: {"type":"string"}
+        shortcutLinks:
+          type: object
+          readOnly: true
+          description: Configured iCloud import links for the iPhone events template
+          properties:
+            direct: {"type":"string","format":"uri"}
+            n8n: {"type":"string","format":"uri"}
     DataSet:
       type: "object"
       required: ["collection","records"]
@@ -784,6 +797,9 @@ components:
       properties:
         apiKey: {"type":"string"}
         hubUrl: {"type":"string"}
+        sourceUrl: {"type":"string","description":"Feed URL or monitoring target for a scheduled template"}
+        intervalMinutes: {"type":"integer","minimum":1,"maximum":59}
+        mailSource: {"type":"string","enum":["gmail","imap","webhook"]}
     N8nTest:
       type: "object"
       required: ["connected"]

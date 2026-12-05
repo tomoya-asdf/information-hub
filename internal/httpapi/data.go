@@ -154,8 +154,22 @@ func (s *server) resourceRoutes(r chi.Router) {
 	r.With(edit).Put("/queries/{slug}", saveResource[hub.SavedQuery](s, "queries"))
 	r.With(edit).Delete("/queries/{slug}", s.deleteResource("queries"))
 	r.Get("/templates", handle(func(w http.ResponseWriter, r *http.Request) error {
-		v, e := s.store.Templates(r.Context())
-		return respond(w, v, e)
+		templates, err := s.store.Templates(r.Context())
+		if err != nil {
+			return err
+		}
+		type templateResponse struct {
+			hub.Template
+			ShortcutLinks *IPhoneShortcutLinks `json:"shortcutLinks,omitempty"`
+		}
+		result := make([]templateResponse, len(templates))
+		for i, template := range templates {
+			result[i].Template = template
+			if template.Slug == "iphone-events" && s.config.IPhoneShortcuts != (IPhoneShortcutLinks{}) {
+				result[i].ShortcutLinks = &s.config.IPhoneShortcuts
+			}
+		}
+		return ok(w, result)
 	}))
 	r.With(edit).Put("/templates/{slug}", saveResource[hub.Template](s, "templates"))
 	r.With(edit).Delete("/templates/{slug}", s.deleteResource("templates"))
@@ -171,7 +185,18 @@ func (s *server) resourceRoutes(r chi.Router) {
 		if e != nil {
 			return e
 		}
-		workflow, e := t.WorkflowJSON(s.workflowOrigin(r, r.URL.Query().Get("hubUrl")))
+		query := r.URL.Query()
+		options := hub.WorkflowOptions{
+			HubURL: s.workflowOrigin(r, query.Get("hubUrl")), SourceURL: query.Get("sourceUrl"), MailSource: query.Get("mailSource"),
+		}
+		if raw := query.Get("intervalMinutes"); raw != "" {
+			minutes, err := strconv.Atoi(raw)
+			if err != nil {
+				return hub.Invalid("実行間隔は 1〜59 分で指定してください")
+			}
+			options.IntervalMinutes = &minutes
+		}
+		workflow, e := t.WorkflowJSON(options)
 		if e != nil {
 			return e
 		}

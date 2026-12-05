@@ -16,27 +16,81 @@
   let source = $state('');
   let key = $state('');
   let hubUrl = $state('');
+  let sourceUrl = $state('');
+  let intervalMinutes = $state<number | undefined>(30);
+  let mailSource = $state('gmail');
+  let ownTracksWebhook = $state('');
   let result = $state('');
   let error = $state('');
   let busy = $state(false);
+  const scheduled = $derived(template?.workflow === 'http-monitor' || template?.workflow === 'rss-items');
+  const ownTracksLink = $derived(ownTracksConfigLink(ownTracksWebhook));
 
   async function load() { templates = await api<Template[]>('/templates'); }
   $effect(() => { load().catch((e) => error = errorMessage(e)); });
   function choose(t: Template) {
     if (!hubUrl) hubUrl = window.location.origin;
+    sourceUrl = ''; intervalMinutes = 30; mailSource = 'gmail'; ownTracksWebhook = '';
     template = t; result = ''; key = ''; error = ''; mode = 'details';
   }
   function close() { key = ''; mode = ''; error = ''; }
+  function ownTracksConfigLink(raw: string) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return '';
+      const config = { _type: 'configuration', mode: 3, url: url.href, auth: true };
+      return `owntracks:///config?inline=${encodeURIComponent(btoa(JSON.stringify(config)))}`;
+    } catch {
+      return '';
+    }
+  }
+  function requiresInstall(t: Template) {
+    return t.bundle.collections?.some((entry) => !collections.some((item) => item.slug === entry.slug))
+      || t.bundle.pages?.some((entry) => !pages.some((item) => item.slug === entry.slug))
+      || t.bundle.queries?.some((entry) => !queries.some((item) => item.slug === entry.slug));
+  }
+  async function installBundle(t: Template) {
+    await api(`/templates/${t.slug}/install`, 'POST');
+    await changed();
+    notify('テンプレートを導入しました');
+  }
   async function install() {
     if (!template) return;
     busy = true; error = '';
-    try { await api(`/templates/${template.slug}/install`, 'POST'); await changed(); notify('テンプレートを導入しました'); }
+    try { await installBundle(template); }
     catch (e) { error = errorMessage(e); } finally { busy = false; }
+  }
+  function submitWorkflow(event: SubmitEvent) {
+    event.preventDefault();
+    if (!template) return;
+    if (event.submitter?.getAttribute('value') === 'create') {
+      void deploy();
+      return;
+    }
+    const params = new URLSearchParams({ hubUrl });
+    if (scheduled) {
+      params.set('sourceUrl', sourceUrl);
+      params.set('intervalMinutes', String(intervalMinutes));
+    }
+    if (template.workflow === 'mail-events') params.set('mailSource', mailSource);
+    const link = document.createElement('a');
+    link.href = `/api/v1/templates/${template.slug}/workflow?${params}`;
+    link.download = `${template.slug}-n8n.json`;
+    link.click();
   }
   async function deploy() {
     if (!template) return;
+    if (!key) { error = 'n8n API キーを入力してください'; return; }
+    const selected = template;
+    const options = scheduled ? { sourceUrl, intervalMinutes } : {};
+    const input = { apiKey: key, hubUrl, ...options, ...(selected.workflow === 'mail-events' ? { mailSource } : {}) };
     busy = true; error = '';
-    try { const response = await api<{ url: string }>(`/integrations/n8n/workflows/${template.slug}`, 'POST', { apiKey: key, hubUrl }); result = response.url; notify('n8n にワークフローを作成しました'); }
+    try {
+      if (requiresInstall(selected)) await installBundle(selected);
+      const response = await api<{ url: string }>(`/integrations/n8n/workflows/${selected.slug}`, 'POST', input);
+      result = response.url;
+      notify('n8n にワークフローを作成しました');
+    }
     catch (e) { error = errorMessage(e); } finally { key = ''; busy = false; }
   }
   function fromPage() {
@@ -84,14 +138,70 @@
       <div class="dependency-strip"><Boxes size={18} /><span>{template.bundle.collections?.length ?? 0} コレクション · {template.bundle.queries?.length ?? 0} クエリ · {template.bundle.pages?.length ?? 0} ダッシュボード</span></div>
       {#if template.instructions}<p>{template.instructions}</p>{/if}
       {#if edit}<Button onclick={install} disabled={busy}><Plus size={16} />テンプレートを導入</Button>{/if}
+      {#if template.setupSteps?.length}
+        <section class="form-stack">
+          <h3>設定手順</h3>
+          <ol class="setup-steps">
+            {#each template.setupSteps as step}
+              <li>{step}</li>
+            {/each}
+          </ol>
+        </section>
+      {/if}
+      {#if template.workflow === 'iphone-events'}
+        <section class="integration-box form-stack">
+          <h3><Smartphone size={18} />iPhone ショートカット</h3>
+          {#if template.shortcutLinks?.direct}
+            <a class="button button-outline" href={template.shortcutLinks.direct} rel="noreferrer">n8n なしで追加</a>
+          {/if}
+          {#if template.shortcutLinks?.n8n}
+            <a class="button button-outline" href={template.shortcutLinks.n8n} rel="noreferrer">n8n 用を追加</a>
+          {/if}
+          {#if template.shortcutLinks}
+            <p>iPhone で追加し、送信先と認証情報を入力します。</p>
+          {:else}
+            <p>追加ボタンを表示するには、管理者が iPhone で作成したショートカットの iCloud 共有リンクをサーバーに設定します。</p>
+          {/if}
+          <p>メールやメッセージの受信時に実行するには、iPhone のショートカットアプリでオートメーションを設定します。</p>
+        </section>
+      {/if}
+      {#if template.workflow === 'owntracks'}
+        <section class="integration-box form-stack">
+          <h3><MapPin size={18} />OwnTracks に設定を取り込む</h3>
+          <label>Webhook の HTTPS 本番 URL<input type="url" bind:value={ownTracksWebhook} placeholder="https://n8n.example.com/webhook/information-hub-owntracks" /></label>
+          <p>端末で外部設定の取り込みを許可すると、接続先と HTTP モードをまとめて設定できます。認証情報は OwnTracks で入力します。</p>
+          {#if ownTracksLink}
+            <a class="button button-outline" href={ownTracksLink}>OwnTracks で設定を開く</a>
+          {/if}
+        </section>
+      {/if}
       {#if template.workflow}
-        <section class="integration-box form-stack"><h3><Workflow size={18} />n8n ワークフロー</h3><label>n8n から見える information-hub URL<input type="url" bind:value={hubUrl} placeholder="https://hub.example.com" /></label>
-          <p>n8n で HTTP Header Auth 資格情報を割り当て、保存用ノードに information-hub の Bearer API キーを設定します。Webhook 受信用の資格情報は別に作成してください。</p>
-          <a class="button button-outline" href={`/api/v1/templates/${template.slug}/workflow?${new URLSearchParams({ hubUrl })}`} download><ArrowDownToLine size={16} />ワークフロー JSON</a>
-          {#if admin}<form class="form-stack" onsubmit={(e) => { e.preventDefault(); void deploy(); }}><label>n8n API キー<input type="password" bind:value={key} autocomplete="off" required /></label><Button variant="outline" type="submit" disabled={busy}>接続先 n8n に作成</Button></form>{/if}
+        <section class="integration-box form-stack">
+          <h3><Workflow size={18} />n8n ワークフロー</h3>
+          <form class="form-stack" onsubmit={submitWorkflow}>
+            <label>n8n から見える information-hub URL<input type="url" bind:value={hubUrl} placeholder="https://hub.example.com" required /></label>
+            {#if scheduled}
+              <label>{template.workflow === 'rss-items' ? 'フィード URL' : '監視対象 URL'}<input type="url" bind:value={sourceUrl} required /></label>
+              <label>実行間隔（分）<input type="number" min="1" max="59" step="1" bind:value={intervalMinutes} required /></label>
+            {/if}
+            {#if template.workflow === 'mail-events'}
+              <label>メールの取り込み元<select bind:value={mailSource}>
+                <option value="gmail">Gmail</option>
+                <option value="imap">iCloud メール（IMAP）</option>
+                <option value="webhook">既存フローからの Webhook</option>
+              </select></label>
+            {/if}
+            <p>Save to information-hub には、編集者 API キーを設定した Header Auth 資格情報を割り当てます。</p>
+            <div class="heading-actions"><Button type="submit" value="download" variant="outline" disabled={busy}><ArrowDownToLine size={16} />ワークフロー JSON</Button></div>
+            {#if admin}
+              <label>n8n API キー<input type="password" bind:value={key} autocomplete="off" /></label>
+              <div><Button variant="outline" type="submit" value="create" disabled={busy}>{requiresInstall(template) ? '導入して n8n に作成' : '接続先 n8n に作成'}</Button></div>
+            {/if}
+          </form>
           {#if result}<a class="card-link" href={result} target="_blank" rel="noreferrer">n8n でワークフローを開く <ArrowRight size={15} /></a>{/if}
         </section>
       {/if}
+
       {#if edit && !(template.slug in icons)}<div class="inline"><Button variant="outline" onclick={() => mode = 'edit'}>編集</Button><Button variant="danger" onclick={() => mode = 'delete'}>削除</Button></div>{/if}
       {#if error}<p role="alert" class="error-box">{error}</p>{/if}
     </div>
@@ -103,3 +213,9 @@
   </form></Dialog>
 {:else if mode === 'new' || mode === 'edit'}<JsonDialog title="テンプレートを保存" initial={mode === 'edit' ? template : fromPage()} {close} submit={save} />
 {:else if mode === 'delete'}<Dialog title="テンプレートを削除" {close}><p>「{template?.name}」を削除します。</p>{#if error}<p role="alert" class="error-box">{error}</p>{/if}<div class="dialog-actions"><Button variant="outline" onclick={close}>キャンセル</Button><Button variant="danger" onclick={remove} disabled={busy}>削除</Button></div></Dialog>{/if}
+
+<style>
+  .setup-steps { margin: 0; padding-inline-start: 1.5rem; list-style: decimal; }
+  .setup-steps li { padding-inline-start: .25rem; }
+  .setup-steps li + li { margin-top: .45rem; }
+</style>

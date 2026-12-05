@@ -91,7 +91,7 @@ func (s *server) adminRoutes(r chi.Router) {
 
 type n8nInput struct {
 	APIKey string `json:"apiKey"`
-	HubURL string `json:"hubUrl,omitempty"`
+	hub.WorkflowOptions
 }
 
 func (s *server) n8n(w http.ResponseWriter, r *http.Request, in n8nInput, create bool) error {
@@ -118,7 +118,8 @@ func (s *server) n8n(w http.ResponseWriter, r *http.Request, in n8nInput, create
 		if err != nil {
 			return err
 		}
-		workflow, err = t.WorkflowJSON(s.workflowOrigin(r, in.HubURL))
+		in.HubURL = s.workflowOrigin(r, in.HubURL)
+		workflow, err = t.WorkflowJSON(in.WorkflowOptions)
 		if err != nil {
 			return err
 		}

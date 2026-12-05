@@ -37,7 +37,10 @@ func TestStandardTemplatesDependenciesAndWorkflow(t *testing.T) {
 			if err := validateTemplate(template.Bundle, template.Workflow); err != nil {
 				t.Fatal(err)
 			}
-			workflow, err := template.WorkflowJSON("https://example.com")
+			if len(template.SetupSteps) == 0 {
+				t.Fatal("missing template setup steps")
+			}
+			workflow, err := template.WorkflowJSON(WorkflowOptions{HubURL: "https://example.com"})
 			if err != nil {
 				t.Fatal(err)
 			}
