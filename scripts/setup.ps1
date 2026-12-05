@@ -1,9 +1,5 @@
-[CmdletBinding(DefaultParameterSetName = 'Start')]
+[CmdletBinding()]
 param(
-    [Parameter(ParameterSetName = 'Start')]
-    [switch] $WithN8n,
-
-    [Parameter(Mandatory = $true, ParameterSetName = 'Token')]
     [switch] $ShowSetupToken
 )
 
@@ -25,15 +21,44 @@ function New-Secret {
     return [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
 }
 
-if ($ShowSetupToken) {
-    $token = Read-Setting 'HUB_BOOTSTRAP_TOKEN'
-    if (-not $token) { throw 'No setup token found in .env. Run scripts/setup.ps1 first if this is a new installation.' }
-    $token
-    return
+function Install-ReleaseImages([string] $Tag) {
+    $arch = docker info --format '{{.OSType}}/{{.Architecture}}'
+    if ($LASTEXITCODE -ne 0 -or $arch -notin 'linux/x86_64', 'linux/amd64') {
+        throw 'GitHub Release images require a Linux x86_64 Docker engine.'
+    }
+    $asset = "information-hub-$Tag-linux-amd64.tar.gz"
+    $url = "https://github.com/tomoya-asdf/information-hub/releases/download/$Tag/$asset"
+    $dir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
+    $archive = Join-Path $dir.FullName $asset
+    $checksum = "$archive.sha256"
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+        Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256" -OutFile $checksum
+        $expected = ((Get-Content -LiteralPath $checksum -TotalCount 1) -split '\s+')[0]
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $expected) {
+            throw 'The release image checksum does not match.'
+        }
+        docker image load -i $archive
+        if ($LASTEXITCODE -ne 0) { throw 'The release images could not be loaded.' }
+    } finally {
+        foreach ($file in @($archive, $checksum)) {
+            if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+        }
+        Remove-Item -LiteralPath $dir.FullName
+    }
 }
 
 Push-Location -LiteralPath $projectRoot
 try {
+    if ($ShowSetupToken) {
+        $token = if ($env:HUB_BOOTSTRAP_TOKEN) { $env:HUB_BOOTSTRAP_TOKEN } else { Read-Setting 'HUB_BOOTSTRAP_TOKEN' }
+        if ($token) { $token } else {
+            docker compose -f compose.yaml exec -T api cat /run/information-hub/setup-token
+            if ($LASTEXITCODE -ne 0) { throw 'No initial setup token could be read from the running API.' }
+        }
+        return
+    }
+
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Install and start Docker Desktop first.' }
     docker compose version | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Docker Compose is required.' }
@@ -44,9 +69,7 @@ try {
         $settings = @(
             "HUB_DB_PASSWORD=$(New-Secret)"
             "HUB_BOOTSTRAP_TOKEN=$(New-Secret)"
-            "N8N_ENCRYPTION_KEY=$(New-Secret)"
         )
-        if ($WithN8n) { $settings += 'COMPOSE_PROFILES=n8n' }
         $stream = [IO.File]::Open($envPath, [IO.FileMode]::CreateNew)
         try {
             $data = [Text.Encoding]::UTF8.GetBytes(($settings -join "`n") + "`n")
@@ -56,14 +79,23 @@ try {
 
     $compose = @('-f', 'compose.yaml')
     $tag = if ($env:HUB_IMAGE_TAG) { $env:HUB_IMAGE_TAG } else { Read-Setting 'HUB_IMAGE_TAG' }
+    $prefix = if ($env:HUB_IMAGE_PREFIX) { $env:HUB_IMAGE_PREFIX } else { Read-Setting 'HUB_IMAGE_PREFIX' }
+    if (-not $tag) { $tag = 'local' }
+    if (-not $prefix) { $prefix = 'information-hub' }
     $up = @('up', '-d', '--wait')
-    if (-not $tag -or $tag -eq 'local') {
+    if ($tag -eq 'local' -and $prefix -notlike 'ghcr.io/*') {
         $compose += @('-f', 'infra/compose/build.yaml')
         $up += '--build'
+    } elseif ($prefix -eq 'information-hub' -and $tag -match '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') {
+        $available = @(docker image ls --format '{{.Repository}}:{{.Tag}}')
+        if ($LASTEXITCODE -ne 0) { throw 'Docker images could not be listed.' }
+        if ("information-hub-api:$tag" -notin $available -or "information-hub-gateway:$tag" -notin $available) {
+            Install-ReleaseImages $tag
+        }
+        $up += '--no-build'
     } else {
         $up += @('--pull', 'always')
     }
-    if ($WithN8n) { $compose += @('--profile', 'n8n') }
     docker compose @compose @up
     if ($LASTEXITCODE -ne 0) { throw 'Startup failed. Review the Docker Compose output above and run scripts/setup.ps1 again.' }
 

@@ -21,7 +21,7 @@ services:
       HUB_BOOTSTRAP_TOKEN: ${HUB_BOOTSTRAP_TOKEN:-}
       HUB_PUBLIC_ORIGIN: ${HUB_PUBLIC_ORIGIN:-}
       HUB_SECURE_COOKIES: ${HUB_SECURE_COOKIES:-false}
-      HUB_PRIVATE_OUTBOUND_HOSTS: ${HUB_PRIVATE_OUTBOUND_HOSTS:-n8n}
+      HUB_PRIVATE_OUTBOUND_HOSTS: ${HUB_PRIVATE_OUTBOUND_HOSTS:-}
     depends_on:
       db:
         condition: service_healthy
@@ -46,23 +46,5 @@ services:
       retries: 12
     restart: unless-stopped
 
-  n8n:
-    image: ${HUB_IMAGE_PREFIX:-information-hub}-n8n:${HUB_IMAGE_TAG:-local}
-    profiles: [n8n]
-    environment:
-      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
-      N8N_EDITOR_BASE_URL: ${N8N_PUBLIC_ORIGIN:-http://localhost:5678}
-      WEBHOOK_URL: ${N8N_PUBLIC_ORIGIN:-http://localhost:5678}
-      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
-      GENERIC_TIMEZONE: ${TZ:-Asia/Tokyo}
-      TZ: ${TZ:-Asia/Tokyo}
-      N8N_DIAGNOSTICS_ENABLED: 'false'
-    ports:
-      - '${N8N_BIND_ADDRESS:-127.0.0.1}:${N8N_PORT:-5678}:5678'
-    volumes:
-      - n8n_data:/home/node/.n8n
-    restart: unless-stopped
-
 volumes:
   postgres_data:
-  n8n_data:

@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        image: [api, gateway, n8n]
+        image: [api, gateway]
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3

@@ -177,7 +177,11 @@ func TestWorkspaceIntegration(t *testing.T) {
 	must("DELETE", "/collections/projects/records/"+first.ID, nil, 409, nil)
 	must("POST", "/templates/owntracks/install", nil, 204, nil)
 	must("POST", "/templates/owntracks/install", nil, 204, nil)
-	must("GET", "/templates/owntracks/workflow", nil, 200, nil)
+	var workflow json.RawMessage
+	must("GET", "/templates/owntracks/workflow", nil, 200, &workflow)
+	if !bytes.Contains(workflow, []byte(server.URL+"/api/v1/collections/owntracks/upsert")) {
+		t.Fatalf("workflow does not use the information-hub URL: %s", workflow)
+	}
 	n8n := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/workflows" || r.Header.Get("X-N8N-API-KEY") != "one-time-test-key" {
 			w.WriteHeader(401)
@@ -198,7 +202,7 @@ func TestWorkspaceIntegration(t *testing.T) {
 	defer n8n.Close()
 	must("PUT", "/integrations/n8n", hub.Settings{N8NURL: n8n.URL}, 204, nil)
 	must("POST", "/integrations/n8n/test", hub.Object{"apiKey": "one-time-test-key"}, 200, nil)
-	must("POST", "/integrations/n8n/workflows/owntracks", hub.Object{"apiKey": "one-time-test-key", "hubUrl": "http://gateway"}, 201, nil)
+	must("POST", "/integrations/n8n/workflows/owntracks", hub.Object{"apiKey": "one-time-test-key", "hubUrl": "https://hub.example.com"}, 201, nil)
 	var history struct {
 		Cursor int64
 		Events []hub.Event

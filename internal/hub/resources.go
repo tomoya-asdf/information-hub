@@ -177,7 +177,7 @@ func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) 
 				return Conflict("標準テンプレートの識別子は予約されています")
 			}
 		}
-		if v.Workflow != "" && workflow(v.Workflow) == nil {
+		if v.Workflow != "" && findTemplateSource(v.Workflow) == nil {
 			return Invalid("ワークフローの種類を確認してください")
 		}
 		if err := validateTemplate(v.Bundle, v.Workflow); err != nil {
@@ -459,20 +459,9 @@ func saveSettings(ctx context.Context, tx pgx.Tx, in Settings) error {
 }
 
 func (t Template) WorkflowJSON(hubURL string) (json.RawMessage, error) {
-	w := workflow(t.Workflow)
-	if w == nil {
-		return nil, Missing("ワークフローがありません")
-	}
-	if hubURL != "" {
-		u, err := parseURL(hubURL)
-		if err != nil || u.Path != "" || u.RawQuery != "" {
-			return nil, Invalid("information-hub のオリジン URL を入力してください")
-		}
-		for _, n := range w["nodes"].([]Object) {
-			if n["name"] == "Save to information-hub" {
-				n["parameters"].(Object)["url"] = u.String() + "/api/v1/collections/" + t.Workflow + "/upsert"
-			}
-		}
+	w, err := workflow(t.Workflow, hubURL)
+	if err != nil {
+		return nil, err
 	}
 	return json.Marshal(w)
 }

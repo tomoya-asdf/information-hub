@@ -8,9 +8,11 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/information-hub ./cmd/information-hub
 
 FROM alpine:3.23
-RUN apk add --no-cache ca-certificates && addgroup -S hub && adduser -S -G hub hub
+RUN apk add --no-cache ca-certificates && addgroup -S hub && adduser -S -G hub hub \
+    && mkdir -m 0700 /run/information-hub && chown hub:hub /run/information-hub
 COPY --from=build /out/information-hub /usr/local/bin/information-hub
 COPY LICENSE /usr/share/licenses/information-hub/LICENSE
 USER hub
+ENV HUB_BOOTSTRAP_TOKEN_FILE=/run/information-hub/setup-token
 EXPOSE 8080
 ENTRYPOINT ["information-hub"]

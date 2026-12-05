@@ -53,16 +53,23 @@ func StandardTemplates() []Template {
 	return result
 }
 
-func workflow(slug string) Object {
-	var src *templateSource
+func findTemplateSource(slug string) *templateSource {
 	for i := range templateSources {
 		if templateSources[i].slug == slug {
-			src = &templateSources[i]
-			break
+			return &templateSources[i]
 		}
 	}
+	return nil
+}
+
+func workflow(slug, hubURL string) (Object, error) {
+	src := findTemplateSource(slug)
 	if src == nil {
-		return nil
+		return nil, Missing("ワークフローがありません")
+	}
+	origin, err := parseURL(hubURL)
+	if err != nil || origin.Path != "" || origin.RawQuery != "" {
+		return nil, Invalid("information-hub のオリジン URL を入力してください")
 	}
 	node := func(id, name, kind string, version float64, x int, parameters Object) Object {
 		return Object{"id": id, "name": name, "type": "n8n-nodes-base." + kind, "typeVersion": version, "position": []int{x, 0}, "parameters": parameters}
@@ -90,10 +97,10 @@ func workflow(slug string) Object {
 		nodes = append(nodes, trigger)
 	}
 	save := node("save", "Save to information-hub", "httpRequest", 4.2, 480, Object{
-		"method": "POST", "url": "http://gateway/api/v1/collections/" + slug + "/upsert", "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+		"method": "POST", "url": origin.String() + "/api/v1/collections/" + slug + "/upsert", "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
 		"sendBody": true, "specifyBody": "json", "jsonBody": fmt.Sprintf(`={{ { match: ['externalId'], data: %s } }}`, src.mapping), "options": Object{},
 	})
 	nodes = append(nodes, save)
 	link(previous, "Save to information-hub")
-	return Object{"name": "information-hub · " + src.name, "nodes": nodes, "connections": connections, "settings": Object{"executionOrder": "v1"}}
+	return Object{"name": "information-hub · " + src.name, "nodes": nodes, "connections": connections, "settings": Object{"executionOrder": "v1"}}, nil
 }

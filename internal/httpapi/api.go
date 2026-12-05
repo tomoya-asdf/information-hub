@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -25,9 +26,10 @@ const sessionName = "hub_session"
 const bundleMaxBytes = 32 << 20
 
 type Config struct {
-	BootstrapToken string
-	SecureCookies  bool
-	PublicOrigin   string
+	BootstrapToken     string
+	BootstrapTokenFile string
+	SecureCookies      bool
+	PublicOrigin       string
 }
 
 type server struct {
@@ -104,6 +106,20 @@ func (s *server) sameOrigin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *server) workflowOrigin(r *http.Request, override string) string {
+	if override != "" {
+		return override
+	}
+	if s.config.PublicOrigin != "" {
+		return s.config.PublicOrigin
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return (&url.URL{Scheme: scheme, Host: r.Host}).String()
 }
 
 func (s *server) limitAuth(next http.Handler) http.Handler {
@@ -285,6 +301,11 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) error {
 	u, err := s.store.NewUser(r.Context(), "", in.UserInput, true)
 	if err != nil {
 		return err
+	}
+	if path := s.config.BootstrapTokenFile; path != "" {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("could not remove initial setup token file", "error", err)
+		}
 	}
 	token, err := s.store.Session(r.Context(), u.ID)
 	if err != nil {

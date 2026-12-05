@@ -4,7 +4,7 @@ export class InformationHubApi implements ICredentialType {
   name = 'informationHubApi';
   displayName = 'information-hub API';
   properties: INodeProperties[] = [
-    { displayName: 'Base URL', name: 'baseUrl', type: 'string', default: 'http://gateway', required: true, placeholder: 'https://hub.example.com' },
+    { displayName: 'Base URL', name: 'baseUrl', type: 'string', default: '', required: true, placeholder: 'https://hub.example.com' },
     { displayName: 'API Key', name: 'apiKey', type: 'string', typeOptions: { password: true }, default: '', required: true },
   ];
   authenticate: IAuthenticateGeneric = { type: 'generic', properties: { headers: { Authorization: '=Bearer {{$credentials.apiKey}}' } } };

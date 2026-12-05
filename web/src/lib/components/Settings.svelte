@@ -73,7 +73,7 @@
     {#each keys as k (k.id)}<div class="list-row"><span class="icon-tile"><KeyRound size={18} /></span><div class="row-main"><strong>{k.name}</strong><small>{k.role} · {formatDate(k.createdAt)}</small></div><Button variant="ghost" size="icon" aria-label={`${k.name} を失効`} onclick={() => remove(k.id, k.name)}><Trash2 size={16} /></Button></div>{:else}<div class="table-empty">API キーがありません</div>{/each}
   </section>
 {:else if tab === 'n8n'}
-  <section class="panel settings-card"><div class="form-stack"><div><h2>n8n 接続</h2><p>同梱の n8n には http://n8n:5678、外部インスタンスには HTTPS のオリジンを指定します。</p></div>
+  <section class="panel settings-card"><div class="form-stack"><div><h2>n8n 接続</h2><p>ワークフローを送信するには、information-hub から接続できる外部 n8n の HTTPS オリジンを指定します。</p></div>
     <form class="form-stack" onsubmit={(e) => { e.preventDefault(); void act(async () => { await api('/integrations/n8n', 'PUT', { n8nUrl }); notify('n8n の接続先を保存しました'); }); }}><label>n8n の URL<input type="url" bind:value={n8nUrl} placeholder="https://n8n.example.com" /></label><div><Button type="submit" disabled={busy}>接続先を保存</Button></div></form>
     <form class="form-stack" onsubmit={(e) => { e.preventDefault(); void act(async () => { try { await api('/integrations/n8n/test', 'POST', { apiKey: n8nKey }); notify('n8n に接続できました'); } finally { n8nKey = ''; } }); }}>
       <label>n8n API キー<input type="password" bind:value={n8nKey} autocomplete="off" required /><small>接続テストのリクエストにのみ使用します。</small></label><div><Button variant="outline" type="submit" disabled={busy}>接続をテスト</Button></div>

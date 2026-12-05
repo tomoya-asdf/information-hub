@@ -22,7 +22,10 @@
 
   async function load() { templates = await api<Template[]>('/templates'); }
   $effect(() => { load().catch((e) => error = errorMessage(e)); });
-  function choose(t: Template) { template = t; result = ''; key = ''; error = ''; mode = 'details'; }
+  function choose(t: Template) {
+    if (!hubUrl) hubUrl = window.location.origin;
+    template = t; result = ''; key = ''; error = ''; mode = 'details';
+  }
   function close() { key = ''; mode = ''; error = ''; }
   async function install() {
     if (!template) return;
@@ -82,7 +85,7 @@
       {#if template.instructions}<p>{template.instructions}</p>{/if}
       {#if edit}<Button onclick={install} disabled={busy}><Plus size={16} />テンプレートを導入</Button>{/if}
       {#if template.workflow}
-        <section class="integration-box form-stack"><h3><Workflow size={18} />n8n ワークフロー</h3><label>n8n から見える information-hub URL<input type="url" bind:value={hubUrl} placeholder="http://gateway" /></label>
+        <section class="integration-box form-stack"><h3><Workflow size={18} />n8n ワークフロー</h3><label>n8n から見える information-hub URL<input type="url" bind:value={hubUrl} placeholder="https://hub.example.com" /></label>
           <p>n8n で HTTP Header Auth 資格情報を割り当て、保存用ノードに information-hub の Bearer API キーを設定します。Webhook 受信用の資格情報は別に作成してください。</p>
           <a class="button button-outline" href={`/api/v1/templates/${template.slug}/workflow?${new URLSearchParams({ hubUrl })}`} download><ArrowDownToLine size={16} />ワークフロー JSON</a>
           {#if admin}<form class="form-stack" onsubmit={(e) => { e.preventDefault(); void deploy(); }}><label>n8n API キー<input type="password" bind:value={key} autocomplete="off" required /></label><Button variant="outline" type="submit" disabled={busy}>接続先 n8n に作成</Button></form>{/if}

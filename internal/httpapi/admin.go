@@ -118,7 +118,7 @@ func (s *server) n8n(w http.ResponseWriter, r *http.Request, in n8nInput, create
 		if err != nil {
 			return err
 		}
-		workflow, err = t.WorkflowJSON(in.HubURL)
+		workflow, err = t.WorkflowJSON(s.workflowOrigin(r, in.HubURL))
 		if err != nil {
 			return err
 		}

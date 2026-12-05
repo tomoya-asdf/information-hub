@@ -171,7 +171,7 @@ func (s *server) resourceRoutes(r chi.Router) {
 		if e != nil {
 			return e
 		}
-		workflow, e := t.WorkflowJSON(r.URL.Query().Get("hubUrl"))
+		workflow, e := t.WorkflowJSON(s.workflowOrigin(r, r.URL.Query().Get("hubUrl")))
 		if e != nil {
 			return e
 		}
