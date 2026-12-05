@@ -15,6 +15,7 @@
   const optionsColumns = $derived(Array.isArray(options.columns) ? options.columns.map(String) : []);
   const rows = $derived(result?.groups.length ? result.groups : (result?.records ?? []).map((r) => r.data));
   const columns = $derived((optionsColumns.length ? optionsColumns : [...new Set(rows.flatMap(Object.keys))].slice(0, 16)).map((id) => ({ id, label: id })));
+  const recordsByData = $derived(new Map(result?.records.map((item) => [item.data, item])));
 
   $effect(() => {
     if (widget.type !== 'markdown') return;
@@ -38,7 +39,7 @@
   });
 </script>
 
-{#snippet renderTable()}<DataTable {rows} {columns} />{/snippet}
+{#snippet renderTable()}<DataTable {rows} {columns} getRecord={(row) => recordsByData.get(row)} />{/snippet}
 {#snippet renderMarkdown()}<div class="markdown-body">{@html markdown}</div>{/snippet}
 {#snippet renderStat()}<div class="widget-stat"><Activity size={20} /><strong>{display(options.value ? rows[0]?.[String(options.value)] : result?.total)}</strong><span>{String(options.unit ?? '件')}</span></div>{/snippet}
 {#snippet renderVisual(type: keyof typeof visualComponents)}

@@ -16,6 +16,7 @@
   let selected = $state<SavedQuery>();
   const rows = $derived(result?.groups.length ? result.groups : result?.records.map((r) => ({ ...r.data, $id: r.id })) ?? []);
   const columns = $derived([...new Set(rows.flatMap(Object.keys))].map((id) => ({ id, label: id })));
+  const recordsByID = $derived(new Map(result?.records.map((item) => [item.id, item])));
 
   async function run(q: SavedQuery) {
     busy = true; error = ''; current = q;
@@ -46,6 +47,8 @@
     </div>
   {/each}
 </section>
-{#if result && current}<section class="panel result-panel"><div class="panel-header"><div><h2>{current.name}</h2><p>{result.total} 件のレコードに一致</p></div></div><DataTable {rows} {columns} /></section>{/if}
+{#if result && current}<section class="panel result-panel"><div class="panel-header"><div><h2>{current.name}</h2><p>{result.total} 件のレコードに一致</p></div></div>
+  {#key current.slug}<DataTable {rows} {columns} getRecord={result.groups.length ? undefined : (row) => recordsByID.get(String(row.$id))} />{/key}
+</section>{/if}
 {#if modal === 'edit'}<JsonDialog title={selected ? 'クエリを編集' : 'クエリを作成'} initial={selected ?? { slug: '', name: '', query: { collection: collections[0]?.slug ?? '', filters: [], sort: [{ field: '$updatedAt', desc: true }] } }} close={() => modal = ''} submit={save} />
 {:else if modal === 'delete'}<Dialog title="クエリを削除" close={() => modal = ''}><p>「{selected?.name}」を削除します。</p><div class="dialog-actions"><Button variant="outline" onclick={() => modal = ''}>キャンセル</Button><Button variant="danger" onclick={remove} disabled={busy}>削除</Button></div></Dialog>{/if}

@@ -9,6 +9,11 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveTitle('Information Hub');
+  const favicon = page.locator('link[rel="icon"]');
+  await expect(favicon).toHaveJSProperty('href', new URL('/favicon.png', page.url()).href);
+  const iconResponse = await page.request.get('/favicon.png');
+  expect(iconResponse.ok()).toBe(true);
+  expect(iconResponse.headers()['content-type']).toContain('image/png');
   const setup = page.getByRole('heading', { name: '初回セットアップ' });
   const login = page.getByRole('heading', { name: 'ログイン' });
   await expect(setup.or(login)).toBeVisible();
@@ -55,6 +60,7 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
   await dialog.getByRole('link', { name: new RegExp(`検証レコード ${key}`) }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'レコードの詳細' })).toBeVisible();
   await expect(page.getByRole('dialog').getByText('確認済み', { exact: false })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button')).toHaveCount(1);
   await page.getByRole('dialog').getByRole('button', { name: '閉じる' }).click();
 
   await page.getByRole('navigation', { name: 'メインメニュー' }).getByRole('link', { name: 'ダッシュボード', exact: true }).click();

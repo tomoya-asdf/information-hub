@@ -11,6 +11,10 @@
 - Nginx で HTTPS を終端するには証明書を `HUB_TLS_CERT`、鍵を `HUB_TLS_KEY` に指定して `docker compose -f compose.yaml -f infra/compose/https.yaml up -d --wait` を実行します。ローカルでビルドする場合は `-f compose.yaml` の直後に `-f infra/compose/build.yaml` を追加し、`up` に `--build` を指定します。既定ポートは 8443 です。
 - 画面の Export は認証情報・API キー・Webhook 署名鍵を除外します。レコードを含めると、そのフィールド値も出力されます。
 
+## GitHub Release
+
+新しい `vX.Y.Z` タグを push すると、GitHub Actions が API と Gateway のイメージを GHCR に配布し、リリースノート付きのドラフトを作成します。ドラフトには Linux x86_64 のイメージアーカイブと SHA-256 が添付されます。GitHub の Releases で内容を確認してから手動で公開します。
+
 ## n8n
 
 - n8n は PC や別のサーバーで起動します。HTTP Request ノードから information-hub の公開 HTTPS URL に接続し、`Authorization: Bearer <API キー>` を設定します。読み取り専用のワークフローには閲覧者キーを使います。

@@ -7,6 +7,7 @@
   import JsonDialog from './JsonDialog.svelte';
   import CollectionEditor from './CollectionEditor.svelte';
   import RecordEditor from './RecordEditor.svelte';
+  import RecordDetails from './RecordDetails.svelte';
 
   let { collection, edit, event, recordID, changed, notify }: {
     collection: Collection; edit: boolean; event?: HubEvent; recordID?: string; changed: () => Promise<void>; notify: Notify;
@@ -34,6 +35,7 @@
   const groupFields = $derived([...(query.groupBy ?? []), ...(query.metrics ?? []).map((m) => m.as)].map((id) => ({ id, label: id })));
   const tableRows = $derived(query.metrics?.length ? result.groups : result.records.map((r) => ({ ...r.data, $id: r.id, $updatedAt: formatDate(r.updatedAt) })));
   const columns = $derived(query.metrics?.length ? groupFields : [{ id: '$id', label: 'レコード ID' }, ...rowFields, { id: '$updatedAt', label: '更新日時' }]);
+  const recordsByID = $derived(new Map(result.records.map((item) => [item.id, item])));
 
   $effect(() => {
     const input = { ...query, collection: collection.slug, text, limit, offset };
@@ -97,7 +99,8 @@
   </div>
   {#if error}<p class="error-box in-panel" role="alert">{error}</p>{/if}
   {#if loading && tableRows.length === 0}<div class="table-empty">読み込み中…</div>
-  {:else}<DataTable rows={tableRows} {columns} rowActions={edit && !query.metrics?.length ? actions : undefined} />{/if}
+  {:else}<DataTable rows={tableRows} {columns} rowActions={edit && !query.metrics?.length ? actions : undefined}
+    getRecord={query.metrics?.length ? undefined : (row) => recordsByID.get(String(row.$id))} />{/if}
   <div class="table-footer"><span>{query.metrics?.length ? `${result.total} レコードを集計` : `${result.total ? offset + 1 : 0}–${offset + result.records.length} / ${result.total} 件`}</span>
     <div class="inline"><Button variant="outline" size="icon" aria-label="前のページ" disabled={offset === 0} onclick={() => { offset -= limit; selected = []; }}><ChevronLeft size={16} /></Button>
       <Button variant="outline" size="icon" aria-label="次のページ" disabled={query.metrics?.length ? result.groups.length < limit : offset + limit >= result.total} onclick={() => { offset += limit; selected = []; }}><ChevronRight size={16} /></Button></div></div>
@@ -105,7 +108,7 @@
 {#if edit}<div class="collection-delete"><Button variant="ghost" onclick={() => modal = 'delete-collection'}><Trash2 size={15} />コレクションを削除</Button></div>{/if}
 
 {#snippet actions(row: Record<string, unknown>)}
-  {@const item = result.records.find((r) => r.id === row.$id)!}
+  {@const item = recordsByID.get(String(row.$id))!}
   <div class="inline"><input type="checkbox" aria-label={`${item.id} を選択`} checked={selected.includes(item.id)} onchange={(e) => toggle(item.id, e.currentTarget.checked)} />
     <Button variant="ghost" size="icon" aria-label="レコードを編集" onclick={() => { record = item; modal = 'record'; }}><Pencil size={15} /></Button>
     <Button variant="ghost" size="icon" aria-label="レコードを削除" onclick={() => { record = item; modal = 'delete-record'; }}><Trash2 size={15} /></Button></div>
@@ -113,7 +116,7 @@
 
 {#if modal === 'schema'}<CollectionEditor existing={collection} close={() => modal = ''} saved={() => refreshed('スキーマを保存しました')} />
 {:else if modal === 'record'}<RecordEditor {collection} {record} close={closeRecord} saved={() => refreshed('レコードを保存しました')} />
-{:else if modal === 'view-record' && record}<Dialog title="レコードの詳細" description={record.id} close={closeRecord} wide><pre>{pretty(record.data)}</pre>{#if edit}<div class="dialog-actions"><Button onclick={() => modal = 'record'}><Pencil size={16} />編集</Button></div>{/if}</Dialog>
+{:else if modal === 'view-record' && record}<RecordDetails data={record.data} recordID={record.id} close={closeRecord} />
 {:else if modal === 'batch'}<JsonDialog title="レコードの一括操作" description="create、update、upsert、delete を 1 回で実行できます。" label="実行" initial={{ operations: [{ action: 'create', data: {} }] }} close={() => modal = ''} submit={async (raw) => { await api(`/collections/${collection.slug}/batch`, 'POST', parseObject(raw)); await refreshed('一括操作が完了しました'); }} />
 {:else if modal === 'deduplicate'}<Dialog title="重複レコードの整理" description="同じ値を持つレコードをまとめ、指定した条件で 1 件を残します。" close={() => modal = ''}>
   <form class="form-stack" onsubmit={(e) => { e.preventDefault(); void deduplicate(false); }}>
