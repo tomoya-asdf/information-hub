@@ -23,7 +23,7 @@ Linux では Docker Engine を起動して Compose を使える状態にしま�
 bash scripts/setup.sh
 ```
 
-ローカルでビルドする場合は、すべての質問で Enter を押します。x86_64 の VPS では公開 HTTPS URL と転送先ポートを入力し、配布元に `v0.1.1` などの GitHub Release タグを指定すると、`curl` でビルド済みイメージを取得して起動できます。ターミナルに表示された初回設定トークンを使って管理者を作成します。[ローカルの初回設定を開く](http://localhost:8080/)
+ローカルでビルドする場合は、すべての質問で Enter を押します。x86_64 の VPS では公開 HTTPS URL と転送先ポートを入力し、配布元に `v0.1.2` などの GitHub Release タグを指定すると、`curl` でビルド済みイメージを取得して起動できます。ターミナルに表示された初回設定トークンを使って管理者を作成します。[ローカルの初回設定を開く](http://localhost:8080/)
 
 セットアップの再実行では既存の `.env` を使用します。Bash で初回設定トークンを確認するには `bash scripts/setup.sh --show-token` を実行します。
 
@@ -31,7 +31,7 @@ bash scripts/setup.sh
 
 `.env` に `HUB_DB_PASSWORD` を設定して `docker compose -f compose.yaml -f infra/compose/build.yaml up -d --build --wait` を実行します。ビルド済みイメージの設定を済ませている場合は `docker compose up -d --no-build --wait` で起動できます。
 
-未設定のデータベースで `HUB_BOOTSTRAP_TOKEN` を省略すると、API が初回設定トークンを生成します。起動後は `docker compose exec -T api cat /run/information-hub/setup-token` で取得できます。管理者を作成するとファイルが削除されます。
+未設定のデータベースで `HUB_BOOTSTRAP_TOKEN` を省略すると、API が初回設定トークンを生成します。起動後は `docker compose exec -T api sh -c 'cat "$HUB_BOOTSTRAP_TOKEN_FILE"'` で取得できます。管理者を作成するとファイルが削除されます。
 
 [運用・n8n 連携](docs/operations.md) · [要件](docs/requirements.md) · [設計](docs/design.md) · [検証状況](docs/progress.md) · [OpenAPI](api/openapi.yaml)
 

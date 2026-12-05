@@ -29,7 +29,7 @@ if [[ ! -e .env && ${1:-} != --show-token ]]; then
     cookie=true
   fi
 
-  read -r -p '配布元（Enter = ローカルビルド、v0.1.1 = GitHub Release、ghcr.io/... = GHCR）: ' source
+  read -r -p '配布元（Enter = ローカルビルド、v0.1.2 = GitHub Release、ghcr.io/... = GHCR）: ' source
   prefix=information-hub
   tag=local
   if [[ "$source" =~ $release_tag_pattern ]]; then
@@ -67,7 +67,7 @@ if [[ ${1:-} == --show-token ]]; then
   if [[ -n "$token" ]]; then
     printf '%s\n' "$token"
   else
-    docker compose -f compose.yaml exec -T api cat /run/information-hub/setup-token
+    docker compose -f compose.yaml exec -T api sh -c 'cat "$HUB_BOOTSTRAP_TOKEN_FILE"'
   fi
   exit
 fi
