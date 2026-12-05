@@ -8,6 +8,7 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
   const key = Date.now().toString(36);
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page).toHaveTitle('Information Hub');
   const setup = page.getByRole('heading', { name: '初回セットアップ' });
   const login = page.getByRole('heading', { name: 'ログイン' });
   await expect(setup.or(login)).toBeVisible();
@@ -34,6 +35,18 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
   await page.getByRole('dialog').getByLabel('状態').fill('確認済み');
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.getByRole('cell', { name: '確認済み' })).toBeVisible();
+
+  const recent = await page.request.post('/api/v1/query', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {
+      collection: `projects-${key}`,
+      filters: [{ field: '$createdAt', op: 'dateRange', value: { preset: 'last7days', timezone: 'Asia/Tokyo' } }],
+    },
+  });
+  expect(recent.ok()).toBe(true);
+  expect((await recent.json()).records).toEqual([expect.objectContaining({
+    data: expect.objectContaining({ title: `検証レコード ${key}` }),
+  })]);
 
   await page.getByRole('button', { name: '横断検索' }).click();
   dialog = page.getByRole('dialog');
@@ -64,6 +77,58 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
 
   await page.getByRole('navigation', { name: 'メインメニュー' }).getByRole('link', { name: 'テンプレート' }).click();
   await page.getByRole('button', { name: /OwnTracks 位置情報/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'テンプレートを導入' }).click();
-  await expect(page.getByRole('status')).toContainText('テンプレートを導入しました');
+  dialog = page.getByRole('dialog');
+  const install = dialog.getByRole('button', { name: 'テンプレートを導入' });
+  const installed = dialog.getByText('導入済み', { exact: true });
+  await expect(install.or(installed)).toBeVisible();
+  if (await install.isVisible()) {
+    await install.click();
+    await expect(page.getByRole('status')).toContainText('テンプレートを導入しました');
+  } else {
+    await dialog.getByRole('link', { name: 'ダッシュボードを開く' }).click();
+  }
+  await expect(page).toHaveURL(/#dashboards\/owntracks$/);
+  await expect(page.getByRole('heading', { name: 'OwnTracks 位置情報', level: 1 })).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('navigation', { name: 'メインメニュー' }).getByRole('link', { name: 'テンプレート' }).click();
+  await page.getByRole('button', { name: /OwnTracks 位置情報/ }).click();
+  await expect(installed).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'ダッシュボードを開く' })).toHaveAttribute('href', '#dashboards/owntracks');
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+
+  await page.getByRole('link', { name: '設定', exact: true }).click();
+  await page.getByRole('button', { name: '外観' }).click();
+  const html = page.locator('html');
+  const mode = page.getByLabel('カラーモード');
+  await expect(mode).toHaveValue('system');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  const panel = page.locator('.settings-card');
+  const lightBackground = await panel.evaluate((card) => getComputedStyle(card).backgroundColor);
+  await mode.selectOption('dark');
+  await expect(html).toHaveCSS('color-scheme', 'dark');
+  await expect(panel).not.toHaveCSS('background-color', lightBackground);
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('button', { name: '外観' }).click();
+  await expect(mode).toHaveValue('dark');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await mode.selectOption('light');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await mode.selectOption('system');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(html).toHaveAttribute('data-theme', 'light');
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByRole('button', { name: 'メニューを開く' }).click();
+  const brand = page.getByRole('link', { name: 'Information Hub', exact: true });
+  await expect(brand).toBeInViewport();
+  const fits = await brand.evaluate((link) => {
+    const name = link.querySelector('.brand-name')!;
+    const sidebar = link.closest('aside')!.getBoundingClientRect();
+    const text = name.getBoundingClientRect();
+    return text.left >= sidebar.left && text.right <= sidebar.right && name.scrollWidth <= name.clientWidth;
+  });
+  expect(fits).toBe(true);
 });

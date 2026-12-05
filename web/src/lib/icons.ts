@@ -30,6 +30,7 @@ export { default as LogOut } from 'lucide-svelte/icons/log-out';
 export { default as Mail } from 'lucide-svelte/icons/mail';
 export { default as MapPin } from 'lucide-svelte/icons/map-pin';
 export { default as Menu } from 'lucide-svelte/icons/menu';
+export { default as Palette } from 'lucide-svelte/icons/palette';
 export { default as Pencil } from 'lucide-svelte/icons/pencil';
 export { default as Play } from 'lucide-svelte/icons/play';
 export { default as Plus } from 'lucide-svelte/icons/plus';

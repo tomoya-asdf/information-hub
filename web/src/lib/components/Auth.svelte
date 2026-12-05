@@ -24,7 +24,7 @@
 
 <div class="auth-layout">
   <section class="auth-brand">
-    <div class="brand"><span class="brand-icon"><Layers3 size={21} /></span><span>information<span class="brand-dot">.</span>hub</span></div>
+    <div class="brand"><span class="brand-icon"><Layers3 size={21} /></span><span class="brand-name">Information Hub</span></div>
     <div class="auth-brand-text"><h1>データを集め、<br />一か所で見渡す。</h1><p>コレクション、ダッシュボード、外部連携をひとつのワークスペースで管理できます。</p></div>
     <div class="auth-pattern" aria-hidden="true"><span></span><span></span><span></span></div>
   </section>

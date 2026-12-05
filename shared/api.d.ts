@@ -916,7 +916,8 @@ export interface components {
         Filter: {
             field: string;
             /** @enum {string} */
-            op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "contains" | "exists" | "in";
+            op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "contains" | "exists" | "in" | "dateRange";
+            /** @description For dateRange, use an object with preset (today, yesterday, last7days) and timezone (IANA name, e.g. Asia/Tokyo). Matches RFC3339 timestamps in a half-open calendar interval; last7days includes today. */
             value?: unknown;
         };
         Sort: {

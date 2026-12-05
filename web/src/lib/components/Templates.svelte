@@ -6,8 +6,9 @@
   import JsonDialog from './JsonDialog.svelte';
   import Button from './ui/button/button.svelte';
 
-  let { collections, pages, queries, edit, admin, changed, notify }: {
-    collections: Collection[]; pages: Page[]; queries: SavedQuery[]; edit: boolean; admin: boolean; changed: () => Promise<void>; notify: Notify;
+  let { collections, pages, queries, edit, admin, changed, navigate, notify }: {
+    collections: Collection[]; pages: Page[]; queries: SavedQuery[]; edit: boolean; admin: boolean;
+    changed: () => Promise<void>; navigate: (route: string) => void; notify: Notify;
   } = $props();
   const icons = { 'iphone-events': Smartphone, owntracks: MapPin, 'mail-events': Mail, payments: CreditCard, 'http-monitor': Activity, 'rss-items': Rss, 'github-events': GitBranch };
   let templates = $state<Template[]>([]);
@@ -49,6 +50,13 @@
       || t.bundle.pages?.some((entry) => !pages.some((item) => item.slug === entry.slug))
       || t.bundle.queries?.some((entry) => !queries.some((item) => item.slug === entry.slug));
   }
+  function installedDestination(t: Template) {
+    const page = t.bundle.pages?.[0];
+    if (page) return { route: `dashboards/${page.slug}`, label: 'ダッシュボードを開く' };
+    const collection = t.bundle.collections?.[0];
+    if (collection) return { route: `collections/${collection.slug}`, label: 'コレクションを開く' };
+    if (t.bundle.queries?.length) return { route: 'queries', label: '保存済みクエリを開く' };
+  }
   async function installBundle(t: Template) {
     await api(`/templates/${t.slug}/install`, 'POST');
     await changed();
@@ -56,8 +64,15 @@
   }
   async function install() {
     if (!template) return;
+    const selected = template;
     busy = true; error = '';
-    try { await installBundle(template); }
+    try {
+      await installBundle(selected);
+      if (mode !== 'details' || template?.slug !== selected.slug) return;
+      close();
+      const destination = installedDestination(selected);
+      if (destination) navigate(destination.route);
+    }
     catch (e) { error = errorMessage(e); } finally { busy = false; }
   }
   function submitWorkflow(event: SubmitEvent) {
@@ -133,11 +148,19 @@
 </div>
 
 {#if mode === 'details' && template}
+  {@const destination = installedDestination(template)}
   <Dialog title={template.name} description={template.description} {close} wide>
     <div class="form-stack">
       <div class="dependency-strip"><Boxes size={18} /><span>{template.bundle.collections?.length ?? 0} コレクション · {template.bundle.queries?.length ?? 0} クエリ · {template.bundle.pages?.length ?? 0} ダッシュボード</span></div>
       {#if template.instructions}<p>{template.instructions}</p>{/if}
-      {#if edit}<Button onclick={install} disabled={busy}><Plus size={16} />テンプレートを導入</Button>{/if}
+      {#if destination && !requiresInstall(template)}
+        <div class="heading-actions">
+          <strong class="count-badge">導入済み</strong>
+          <a class="card-link" href={`#${destination.route}`} onclick={close}>{destination.label} <ArrowRight size={15} /></a>
+        </div>
+      {:else if edit}
+        <Button onclick={install} disabled={busy}><Plus size={16} />{busy ? '導入中…' : 'テンプレートを導入'}</Button>
+      {/if}
       {#if template.setupSteps?.length}
         <section class="form-stack">
           <h3>設定手順</h3>
@@ -179,7 +202,7 @@
         <section class="integration-box form-stack">
           <h3><Workflow size={18} />n8n ワークフロー</h3>
           <form class="form-stack" onsubmit={submitWorkflow}>
-            <label>n8n から見える information-hub URL<input type="url" bind:value={hubUrl} placeholder="https://hub.example.com" required /></label>
+            <label>n8n から見える Information Hub の URL<input type="url" bind:value={hubUrl} placeholder="https://hub.example.com" required /></label>
             {#if scheduled}
               <label>{template.workflow === 'rss-items' ? 'フィード URL' : '監視対象 URL'}<input type="url" bind:value={sourceUrl} required /></label>
               <label>実行間隔（分）<input type="number" min="1" max="59" step="1" bind:value={intervalMinutes} required /></label>

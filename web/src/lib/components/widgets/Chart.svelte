@@ -9,12 +9,27 @@
   let { rows, options }: { rows: Record<string, unknown>[]; options: Record<string, unknown> } = $props();
   let container: HTMLDivElement;
   let chart = $state.raw<EChartsType>();
+  let colors = $state({ label: '', line: '', grid: '', series: '', surface: '', ink: '' });
 
   onMount(() => {
     const instance = init(container);
     chart = instance;
+    function updateColors() {
+      const style = getComputedStyle(container);
+      colors = {
+        label: style.getPropertyValue('--muted').trim(),
+        line: style.getPropertyValue('--line-control').trim(),
+        grid: style.getPropertyValue('--line-subtle').trim(),
+        series: style.getPropertyValue('--chart-series').trim(),
+        surface: style.getPropertyValue('--surface').trim(),
+        ink: style.getPropertyValue('--ink').trim(),
+      };
+    }
+    updateColors();
+    const theme = new MutationObserver(updateColors);
+    theme.observe(document.documentElement, { attributeFilter: ['data-theme'] });
     const resize = new ResizeObserver(() => instance.resize()); resize.observe(container);
-    return () => { resize.disconnect(); instance.dispose(); };
+    return () => { theme.disconnect(); resize.disconnect(); instance.dispose(); };
   });
 
   $effect(() => {
@@ -22,12 +37,12 @@
     const value = String(options.value ?? 'count');
     const line = options.kind === 'line';
     chart?.setOption({
-      textStyle: { fontFamily: 'inherit', color: '#52645f' },
-      tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
+      textStyle: { fontFamily: 'inherit', color: colors.label },
+      tooltip: { trigger: 'axis', renderMode: 'richText', confine: true, backgroundColor: colors.surface, borderColor: colors.line, textStyle: { color: colors.ink } },
       grid: { top: 12, right: 16, bottom: 42, left: 54 },
-      xAxis: { type: 'category', data: rows.map((r) => String(r[label] ?? '—')), axisLabel: { color: '#52645f', overflow: 'truncate', width: 100 }, axisLine: { lineStyle: { color: '#dce6e1' } } },
-      yAxis: { type: 'value', axisLabel: { color: '#52645f' }, splitLine: { lineStyle: { color: '#e8efeb' } } },
-      series: [{ type: line ? 'line' : 'bar', data: rows.map((r) => r[value] != null && Number.isFinite(Number(r[value])) ? Number(r[value]) : null), color: '#277459', smooth: line, barMaxWidth: 42 }],
+      xAxis: { type: 'category', data: rows.map((r) => String(r[label] ?? '—')), axisLabel: { color: colors.label, overflow: 'truncate', width: 100 }, axisLine: { lineStyle: { color: colors.line } } },
+      yAxis: { type: 'value', axisLabel: { color: colors.label }, splitLine: { lineStyle: { color: colors.grid } } },
+      series: [{ type: line ? 'line' : 'bar', data: rows.map((r) => r[value] != null && Number.isFinite(Number(r[value])) ? Number(r[value]) : null), color: colors.series, smooth: line, barMaxWidth: 42 }],
     });
   });
 </script>

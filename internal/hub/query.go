@@ -46,8 +46,13 @@ func (q Query) Validate() error {
 		return Invalid("クエリのコレクション、ページ範囲、または条件数が無効です")
 	}
 	for _, filter := range q.Filters {
-		if filter.Field == "" || !slices.Contains([]string{"eq", "ne", "gt", "gte", "lt", "lte", "contains", "exists", "in"}, filter.Op) {
+		if filter.Field == "" || !slices.Contains([]string{"eq", "ne", "gt", "gte", "lt", "lte", "contains", "exists", "in", "dateRange"}, filter.Op) {
 			return Invalid("無効なフィルター演算子またはフィールドです")
+		}
+		if filter.Op == "dateRange" {
+			if _, ok := relativeDateBounds(filter.Value, time.Now()); !ok {
+				return Invalid("dateRange の preset または timezone が無効です")
+			}
 		}
 		if filter.Op == "in" {
 			if _, ok := filter.Value.([]any); !ok {
@@ -134,6 +139,15 @@ func (s *Store) Search(ctx context.Context, text string, limit, offset int) (Que
 }
 
 func runQuery(q Query, all []Record) QueryResult {
+	now := time.Now()
+	dateRanges := make(map[int]dateBounds)
+	for i, f := range q.Filters {
+		if f.Op == "dateRange" {
+			if b, ok := relativeDateBounds(f.Value, now); ok {
+				dateRanges[i] = b
+			}
+		}
+	}
 	var filtered = make([]Record, 0)
 	for _, r := range all {
 		if q.Text != "" {
@@ -143,8 +157,17 @@ func runQuery(q Query, all []Record) QueryResult {
 			}
 		}
 		matches := true
-		for _, f := range q.Filters {
-			if !matchesFilter(fieldValue(r, f.Field), f) {
+		for i, f := range q.Filters {
+			value := fieldValue(r, f.Field)
+			if f.Op == "dateRange" {
+				b, ok := dateRanges[i]
+				if !ok || !b.matches(value) {
+					matches = false
+					break
+				}
+				continue
+			}
+			if !matchesFilter(value, f) {
 				matches = false
 				break
 			}

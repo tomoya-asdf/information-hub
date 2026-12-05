@@ -1,13 +1,17 @@
 <script lang="ts">
-  import { ArrowDownToLine, ClipboardList, Copy, Database, ExternalLink, KeyRound, Plus, Trash2, Upload, UsersRound, Webhook as HookIcon, Workflow } from '$lib/icons';
+  import { ArrowDownToLine, ClipboardList, Copy, Database, ExternalLink, KeyRound, Palette, Plus, Trash2, Upload, UsersRound, Webhook as HookIcon, Workflow } from '$lib/icons';
   import { api, errorMessage, formatDate, type ApiKey, type Audit, type Collection, type Delivery, type Notify, type User, type Webhook } from '$lib/api';
+  import { colorModes, type ColorMode } from '$lib/theme';
   import Button from './ui/button/button.svelte';
   import Dialog from './Dialog.svelte';
   import DataTable from './DataTable.svelte';
 
-  let { user, collections, changed, notify }: { user: User; collections: Collection[]; changed: () => Promise<void>; notify: Notify } = $props();
+  let { user, collections, changed, notify, colorMode, changeColorMode }: {
+    user: User; collections: Collection[]; changed: () => Promise<void>; notify: Notify;
+    colorMode: ColorMode; changeColorMode: (mode: ColorMode) => void;
+  } = $props();
   const admin = $derived(user.role === 'admin');
-  const tabs = [{ id: 'keys', name: 'API キー', icon: KeyRound }, { id: 'n8n', name: 'n8n', icon: Workflow }, { id: 'hooks', name: 'Webhook', icon: HookIcon }, { id: 'data', name: 'Import / Export', icon: Database }, { id: 'users', name: 'ユーザー', icon: UsersRound }, { id: 'audit', name: '監査ログ', icon: ClipboardList }];
+  const tabs = [{ id: 'appearance', name: '外観', icon: Palette }, { id: 'keys', name: 'API キー', icon: KeyRound }, { id: 'n8n', name: 'n8n', icon: Workflow }, { id: 'hooks', name: 'Webhook', icon: HookIcon }, { id: 'data', name: 'Import / Export', icon: Database }, { id: 'users', name: 'ユーザー', icon: UsersRound }, { id: 'audit', name: '監査ログ', icon: ClipboardList }];
   let tab = $state('keys');
   let keys = $state<ApiKey[]>([]);
   let hooks = $state<Webhook[]>([]);
@@ -63,17 +67,27 @@
   }
 </script>
 
-<div class="page-heading"><div><p class="breadcrumb">ワークスペース</p><h1>設定</h1><p>アクセス権、外部連携、ワークスペースデータを管理します。</p></div><a class="button button-outline" href="/api/v1/openapi.yaml" target="_blank" rel="noreferrer">OpenAPI <ExternalLink size={15} /></a></div>
-<nav class="tabs" aria-label="設定のカテゴリ">{#each (admin ? tabs : tabs.slice(0, 1)) as item (item.id)}{@const Icon = item.icon}<button class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => { tab = item.id; n8nKey = ''; }}><Icon size={16} />{item.name}</button>{/each}</nav>
+<div class="page-heading"><div><p class="breadcrumb">ワークスペース</p><h1>設定</h1><p>外観、アクセス権、外部連携、ワークスペースデータを管理します。</p></div><a class="button button-outline" href="/api/v1/openapi.yaml" target="_blank" rel="noreferrer">OpenAPI <ExternalLink size={15} /></a></div>
+<nav class="tabs" aria-label="設定のカテゴリ">{#each (admin ? tabs : tabs.slice(0, 2)) as item (item.id)}{@const Icon = item.icon}<button class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => { tab = item.id; n8nKey = ''; }}><Icon size={16} />{item.name}</button>{/each}</nav>
 {#if error && !modal}<p class="error-box" role="alert">{error}</p>{/if}
 {#if secret}<div class="notice"><KeyRound size={19} /><div><strong>{tab === 'hooks' ? 'Webhook の署名シークレット' : '作成した API キー'}</strong><code>{secret}</code><p>この画面でコピーして保管してください。</p></div><Button variant="outline" size="icon" aria-label="コピー" onclick={() => act(async () => { await navigator.clipboard.writeText(secret); notify('コピーしました'); })}><Copy size={16} /></Button></div>{/if}
 
-{#if tab === 'keys'}
+{#if tab === 'appearance'}
+  <section class="panel settings-card form-stack">
+    <h2>外観</h2>
+    <label>カラーモード
+      <select value={colorMode} onchange={(event) => changeColorMode(event.currentTarget.value as ColorMode)}>
+        {#each Object.entries(colorModes) as [mode, label] (mode)}<option value={mode}>{label}</option>{/each}
+      </select>
+    </label>
+    <p>このブラウザに保存します。</p>
+  </section>
+{:else if tab === 'keys'}
   <section class="panel"><div class="panel-header"><div><h2>API キー</h2><p>外部サービスでは Authorization: Bearer ヘッダーに指定します。</p></div><Button onclick={() => open('key')}><Plus size={16} />API キーを作成</Button></div>
     {#each keys as k (k.id)}<div class="list-row"><span class="icon-tile"><KeyRound size={18} /></span><div class="row-main"><strong>{k.name}</strong><small>{k.role} · {formatDate(k.createdAt)}</small></div><Button variant="ghost" size="icon" aria-label={`${k.name} を失効`} onclick={() => remove(k.id, k.name)}><Trash2 size={16} /></Button></div>{:else}<div class="table-empty">API キーがありません</div>{/each}
   </section>
 {:else if tab === 'n8n'}
-  <section class="panel settings-card"><div class="form-stack"><div><h2>n8n 接続</h2><p>ワークフローを送信するには、information-hub から接続できる外部 n8n の HTTPS オリジンを指定します。</p></div>
+  <section class="panel settings-card"><div class="form-stack"><div><h2>n8n 接続</h2><p>ワークフローを送信するには、Information Hub から接続できる外部 n8n の HTTPS オリジンを指定します。</p></div>
     <form class="form-stack" onsubmit={(e) => { e.preventDefault(); void act(async () => { await api('/integrations/n8n', 'PUT', { n8nUrl }); notify('n8n の接続先を保存しました'); }); }}><label>n8n の URL<input type="url" bind:value={n8nUrl} placeholder="https://n8n.example.com" /></label><div><Button type="submit" disabled={busy}>接続先を保存</Button></div></form>
     <form class="form-stack" onsubmit={(e) => { e.preventDefault(); void act(async () => { try { await api('/integrations/n8n/test', 'POST', { apiKey: n8nKey }); notify('n8n に接続できました'); } finally { n8nKey = ''; } }); }}>
       <label>n8n API キー<input type="password" bind:value={n8nKey} autocomplete="off" required /><small>接続テストのリクエストにのみ使用します。</small></label><div><Button variant="outline" type="submit" disabled={busy}>接続をテスト</Button></div>
@@ -87,7 +101,7 @@
   <section class="panel result-panel"><div class="panel-header"><div><h2>最近の配信</h2></div><Button variant="outline" size="sm" onclick={() => act(() => load('hooks'))}>更新</Button></div><DataTable rows={deliveries} columns={[{ id: 'eventId', label: 'イベント' }, { id: 'webhookId', label: 'Webhook' }, { id: 'state', label: '状態' }, { id: 'attempts', label: '試行回数' }, { id: 'error', label: 'エラー' }]} emptyText="配信履歴がありません" /></section>
 {:else if tab === 'data'}
   <div class="settings-grid"><section class="panel settings-card form-stack"><h2>Export</h2><p>コレクション定義、クエリ、ダッシュボード、テンプレート、連携先を JSON に保存します。</p><label class="check-label"><input type="checkbox" bind:checked={includeData} />レコードデータを含める</label><a class="button button-outline" href={`/api/v1/export?data=${includeData}`} download><ArrowDownToLine size={16} />JSON をダウンロード</a></section>
-    <section class="panel settings-card"><form class="form-stack" onsubmit={submitImport}><h2>Import</h2><p>information-hub の JSON を読み込みます。</p><label>JSON ファイル<input type="file" accept=".json,application/json" bind:files={upload} required /></label><label class="check-label"><input type="checkbox" bind:checked={replace} />一致する識別子を上書き</label><Button type="submit" disabled={busy}><Upload size={16} />ファイルを読み込む</Button></form></section></div>
+    <section class="panel settings-card"><form class="form-stack" onsubmit={submitImport}><h2>Import</h2><p>Information Hub の JSON を読み込みます。</p><label>JSON ファイル<input type="file" accept=".json,application/json" bind:files={upload} required /></label><label class="check-label"><input type="checkbox" bind:checked={replace} />一致する識別子を上書き</label><Button type="submit" disabled={busy}><Upload size={16} />ファイルを読み込む</Button></form></section></div>
 {:else if tab === 'users'}
   <section class="panel"><div class="panel-header"><div><h2>ユーザーと権限</h2><p>管理者、編集者、閲覧者のアクセスを管理します。</p></div><Button onclick={() => open('user')}><Plus size={16} />ユーザーを追加</Button></div>
     {#each users as item (item.id)}<div class="list-row"><span class="icon-tile"><UsersRound size={18} /></span><div class="row-main"><strong>{item.email}</strong><small>{item.role}</small></div><Button variant="outline" size="sm" onclick={() => { open('edit-user'); target = { id: item.id, label: item.email }; role = item.role; }}>変更</Button><Button variant="ghost" size="icon" disabled={item.id === user.id} aria-label={`${item.email} を削除`} onclick={() => remove(item.id, item.email)}><Trash2 size={16} /></Button></div>{/each}

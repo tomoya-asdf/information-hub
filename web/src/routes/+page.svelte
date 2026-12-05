@@ -3,6 +3,7 @@
   import { Activity, ArrowDownUp, ArrowRight, Boxes, ChevronRight, CircleHelp, Command, Database, LayoutDashboard, Layers3, LogOut, Menu, Plus, Search, Settings as SettingsIcon, Table2, X } from '$lib/icons';
   import { api, ApiError, display, errorMessage, formatDate, type Collection, type HubEvent, type Page, type QueryResult, type SavedQuery, type User } from '$lib/api';
   import { nameSchema, slugSchema } from '$lib/validation';
+  import { colorModeKey, readColorMode, type ColorMode } from '$lib/theme';
   import Auth from '$lib/components/Auth.svelte';
   import Button from '$lib/components/ui/button/button.svelte';
   import CollectionEditor from '$lib/components/CollectionEditor.svelte';
@@ -32,6 +33,8 @@
   let connected = $state(false);
   let route = $state('overview');
   let menu = $state(false);
+  let colorMode = $state<ColorMode>('system');
+  let systemTheme: MediaQueryList;
   let modal = $state('');
   let toast = $state('');
   let toastTimer: ReturnType<typeof setTimeout>;
@@ -53,6 +56,21 @@
 
   function updateRoute() { route = window.location.hash.slice(1) || 'overview'; menu = false; }
   function navigate(to: string) { window.location.hash = to; menu = false; }
+  function applyTheme() {
+    const dark = colorMode === 'dark' || (colorMode === 'system' && systemTheme.matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#101e19' : '#142b27');
+  }
+  function changeColorMode(mode: ColorMode) {
+    colorMode = mode;
+    try { localStorage.setItem(colorModeKey, mode); } catch {}
+    applyTheme();
+  }
+  function syncColorMode(event?: StorageEvent) {
+    if (event && event.key !== null && event.key !== colorModeKey) return;
+    colorMode = readColorMode();
+    applyTheme();
+  }
   async function init() {
     failure = ''; ready = false;
     try {
@@ -81,10 +99,20 @@
     if (user && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); }
   }
   onMount(() => {
+    systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    syncColorMode();
+    systemTheme.addEventListener('change', applyTheme);
+    window.addEventListener('storage', syncColorMode);
     updateRoute(); void init();
     window.addEventListener('hashchange', updateRoute);
     window.addEventListener('keydown', keydown);
-    return () => { window.removeEventListener('hashchange', updateRoute); window.removeEventListener('keydown', keydown); clearTimeout(toastTimer); };
+    return () => {
+      systemTheme.removeEventListener('change', applyTheme);
+      window.removeEventListener('storage', syncColorMode);
+      window.removeEventListener('hashchange', updateRoute);
+      window.removeEventListener('keydown', keydown);
+      clearTimeout(toastTimer);
+    };
   });
   $effect(() => {
     if (!user) return;
@@ -122,19 +150,17 @@
   let searchOffset = $state(0);
 </script>
 
-<svelte:head><title>information-hub</title><meta name="description" content="コレクションとダッシュボードでデータを管理するワークスペース" /></svelte:head>
-
 {#if !ready}
   <main class="startup"><span class="brand-icon"><Layers3 size={23} /></span><span>読み込み中…</span></main>
 {:else if !user && failure}
-  <main class="startup"><span class="brand-icon"><Layers3 size={23} /></span><h1>information-hub に接続できません</h1><p>{failure}</p><Button onclick={init}>再試行</Button></main>
+  <main class="startup"><span class="brand-icon"><Layers3 size={23} /></span><h1>Information Hub に接続できません</h1><p>{failure}</p><Button onclick={init}>再試行</Button></main>
 {:else if !user}
   <Auth setup={!configured} {enter} />
 {:else}
   <div class="app-shell">
     {#if menu}<button class="mobile-scrim" aria-label="メニューを閉じる" onclick={() => menu = false}></button>{/if}
     <aside class:menu class="sidebar">
-      <a href="#overview" class="brand"><span class="brand-icon"><Layers3 size={21} /></span><span>information<span class="brand-dot">.</span>hub</span></a>
+      <a href="#overview" class="brand"><span class="brand-icon"><Layers3 size={21} /></span><span class="brand-name">Information Hub</span></a>
       <div class="workspace-tag"><span class="workspace-symbol"><Boxes size={16} /></span><div><strong>ワークスペース</strong><small>セルフホスト</small></div></div>
       <nav class="main-nav" aria-label="メインメニュー">
         {#each nav as item (item.id)}{@const Icon = item.icon}
@@ -188,8 +214,8 @@
           {#if pages.length}<div class="template-grid">{#each pages as page (page.slug)}<a class="panel template-card" href={`#dashboards/${page.slug}`}><span class="feature-icon"><LayoutDashboard size={22} /></span><h2>{page.name}</h2><p>{page.description || `${page.widgets.length} 件のウィジェット`}</p><span class="card-link">ダッシュボードを開く <ArrowRight size={15} /></span></a>{/each}</div>
           {:else}<div class="panel empty-state"><span class="feature-icon"><LayoutDashboard size={24} /></span><h2>ダッシュボードがありません</h2>{#if edit}<Button variant="outline" onclick={createPage}><Plus size={16} />ダッシュボードを作成</Button>{/if}</div>{/if}
         {:else if section === 'queries'}<Queries {queries} {collections} {edit} changed={refresh} {notify} />
-        {:else if section === 'templates'}<Templates {collections} {pages} {queries} {edit} admin={user.role === 'admin'} changed={refresh} {notify} />
-        {:else if section === 'settings'}<Settings {user} {collections} changed={refresh} {notify} />
+        {:else if section === 'templates'}<Templates {collections} {pages} {queries} {edit} admin={user.role === 'admin'} changed={refresh} {navigate} {notify} />
+        {:else if section === 'settings'}<Settings {user} {collections} changed={refresh} {notify} {colorMode} {changeColorMode} />
         {:else}<section class="panel empty-state"><h1>ページが見つかりません</h1><a class="button button-outline" href="#overview">概要へ戻る</a></section>{/if}
       </main>
     </div>
