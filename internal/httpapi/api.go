@@ -41,6 +41,7 @@ type IPhoneShortcutLinks struct {
 
 type server struct {
 	store    *hub.Store
+	mcp      *mcpState
 	outbound *hub.Outbound
 	config   Config
 	authMu   sync.Mutex
@@ -81,6 +82,7 @@ func New(store *hub.Store, outbound *hub.Outbound, config Config) http.Handler {
 	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
 		write(w, 405, hub.Object{"error": "このメソッドは使用できません"})
 	})
+	r.Handle("/mcp", s.mcpHandler())
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(s.sameOrigin)
 		r.Get("/health", handle(func(w http.ResponseWriter, r *http.Request) error {
@@ -106,6 +108,7 @@ func New(store *hub.Store, outbound *hub.Outbound, config Config) http.Handler {
 			s.dataRoutes(r)
 			s.resourceRoutes(r)
 			s.adminRoutes(r)
+			r.With(role(true), sessionOnly).Group(s.mcpAdmin)
 			r.Get("/events", handle(s.stream))
 			r.Get("/events/history", handle(s.history))
 		})

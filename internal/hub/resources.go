@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -92,6 +93,37 @@ func loadResource[T any](ctx context.Context, db resourceReader, kind, slug stri
 func (s *Store) Pages(ctx context.Context) ([]Page, error) {
 	return resources[Page](ctx, s.Pool, "pages")
 }
+func (s *Store) Page(ctx context.Context, slug string) (Page, error) {
+	return loadResource[Page](ctx, s.Pool, "pages", slug)
+}
+
+func (s *Store) SaveMCPPage(ctx context.Context, actor string, value Page, observed *Page) error {
+	return s.Mutate(ctx, func(tx pgx.Tx) error {
+		current, err := loadResource[Page](ctx, tx, "pages", value.Slug)
+		if observed == nil {
+			if err == nil {
+				return Conflict("Dashboard slug already exists")
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		} else {
+			if err != nil {
+				return err
+			}
+			before, _ := json.Marshal(observed)
+			actual, _ := json.Marshal(current)
+			if !bytes.Equal(before, actual) {
+				return Conflict("Dashboard changed. Reload its definition before retrying.")
+			}
+		}
+		if err := saveResource(ctx, tx, "pages", value.Slug, value); err != nil {
+			return err
+		}
+		return audit(ctx, tx, actor, "pages.save", value.Slug)
+	})
+}
+
 func (s *Store) Queries(ctx context.Context) ([]SavedQuery, error) {
 	return resources[SavedQuery](ctx, s.Pool, "queries")
 }

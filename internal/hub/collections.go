@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
@@ -55,8 +56,31 @@ func audit(ctx context.Context, tx pgx.Tx, actor, action, target string) error {
 }
 
 func (s *Store) SaveCollection(ctx context.Context, actor, slug string, in CollectionInput) (Collection, error) {
+	return s.saveCollectionChecked(ctx, actor, slug, in, nil)
+}
+
+func (s *Store) SaveMCPCollection(ctx context.Context, actor string, in CollectionInput, observed *Collection) (Collection, error) {
+	var slug string
+	if observed != nil {
+		slug = in.Slug
+	}
+	return s.saveCollectionChecked(ctx, actor, slug, in, observed)
+}
+
+func (s *Store) saveCollectionChecked(ctx context.Context, actor, slug string, in CollectionInput, observed *Collection) (Collection, error) {
 	var c Collection
 	err := s.Mutate(ctx, func(tx pgx.Tx) error {
+		if observed != nil {
+			current, err := scanCollection(tx.QueryRow(ctx, selectCollection+` WHERE c.slug=$1`, slug))
+			if err != nil {
+				return err
+			}
+			before, _ := json.Marshal(observed.CollectionInput)
+			actual, _ := json.Marshal(current.CollectionInput)
+			if observed.Version != current.Version || !bytes.Equal(before, actual) {
+				return Conflict("Collection changed. Reload its definition before retrying.")
+			}
+		}
 		var err error
 		c, err = saveCollection(ctx, tx, slug, in, nil)
 		if err != nil {

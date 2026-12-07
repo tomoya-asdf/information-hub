@@ -111,6 +111,11 @@ func (s *Store) Query(ctx context.Context, q Query) (QueryResult, error) {
 }
 
 func (s *Store) Search(ctx context.Context, text string, limit, offset int) (QueryResult, error) {
+	return s.SearchCollections(ctx, text, limit, offset, nil)
+}
+
+// SearchCollections applies both pagination and totals to the authorized collection set.
+func (s *Store) SearchCollections(ctx context.Context, text string, limit, offset int, collections []string) (QueryResult, error) {
 	if limit < 1 || limit > 500 || offset < 0 || strings.TrimSpace(text) == "" || len(text) > 500 {
 		return QueryResult{}, Invalid("検索語とページ範囲を確認してください")
 	}
@@ -120,11 +125,12 @@ func (s *Store) Search(ctx context.Context, text string, limit, offset int) (Que
 	}
 	defer tx.Rollback(ctx)
 	result := QueryResult{Groups: []Object{}}
-	const where = ` FROM records WHERE strpos(lower(data::text),lower($1))>0 OR strpos(lower(id),lower($1))>0`
-	if err = tx.QueryRow(ctx, `SELECT count(*)`+where, text).Scan(&result.Total); err != nil {
+	const where = ` FROM records WHERE ($2::text[] IS NULL OR collection=ANY($2))
+		AND (strpos(lower(data::text),lower($1))>0 OR strpos(lower(id),lower($1))>0)`
+	if err = tx.QueryRow(ctx, `SELECT count(*)`+where, text, collections).Scan(&result.Total); err != nil {
 		return result, err
 	}
-	rows, err := tx.Query(ctx, `SELECT `+recordColumns+where+` ORDER BY updated_at DESC,collection,id LIMIT $2 OFFSET $3`, text, limit, offset)
+	rows, err := tx.Query(ctx, `SELECT `+recordColumns+where+` ORDER BY updated_at DESC,collection,id LIMIT $3 OFFSET $4`, text, collections, limit, offset)
 	if err != nil {
 		return result, err
 	}

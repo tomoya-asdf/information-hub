@@ -15,10 +15,19 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"information-hub/internal/db"
 	"information-hub/internal/httpapi"
 	"information-hub/internal/hub"
 )
+
+type mcpTestBearer struct{ token string }
+
+func (a mcpTestBearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	request := r.Clone(r.Context())
+	request.Header.Set("Authorization", "Bearer "+a.token)
+	return http.DefaultTransport.RoundTrip(request)
+}
 
 func TestWorkspaceIntegration(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
@@ -304,4 +313,89 @@ func TestWorkspaceIntegration(t *testing.T) {
 	if response.StatusCode != 200 || !bytes.Contains(reader, []byte("event: ready")) {
 		t.Fatal(fmt.Sprintf("unexpected SSE headers or payload: %s", reader))
 	}
+	t.Run("MCP access and protocol", func(t *testing.T) {
+		collection := func(slug string) hub.CollectionInput {
+			return hub.CollectionInput{Slug: slug, Name: slug, Definition: hub.Definition{
+				Schema: hub.Object{"type": "object", "properties": hub.Object{"text": hub.Object{"type": "string"}}},
+			}}
+		}
+		for _, slug := range []string{"mcp-allowed", "mcp-hidden"} {
+			if _, err := store.SaveCollection(ctx, "test", "", collection(slug)); err != nil {
+				t.Fatal(err)
+			}
+			_, err := store.Batch(ctx, "test", slug, []hub.Operation{{
+				Action: "create", RecordInput: hub.RecordInput{ID: "fixture", Data: hub.Object{"text": "mcp-scope-fixture"}},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Keep the general REST fixture's collection and event expectations independent.
+		defer func() {
+			for _, slug := range []string{"mcp-allowed", "mcp-hidden"} {
+				if err := store.DeleteCollection(ctx, "test", slug); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+		mcpPost := func(origin, token string, expected int) {
+			t.Helper()
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+"/mcp", strings.NewReader(
+				`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			req.Header.Set("Content-Type", "application/json")
+			if origin != "" {
+				req.Header.Set("Origin", origin)
+			}
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+			response, err := client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != expected {
+				t.Fatalf("MCP HTTP response = %d, expected %d", response.StatusCode, expected)
+			}
+		}
+		mcpPost("", "", 404)
+		must("PUT", "/mcp", hub.Object{"enabled": true, "maxItems": 1, "disabledTools": []string{"hub_delete_record"}}, 204, nil)
+		mcpPost("", "", 401)
+		var issued struct{ ID, Token string }
+		must("POST", "/mcp/tokens", hub.Object{"label": "read fixture", "tools": []string{"hub_search_records", "hub_query_records", "hub_delete_record"},
+			"collections": []string{"mcp-allowed"}}, 201, &issued)
+		mcpPost("https://untrusted.example", issued.Token, 403)
+		mcpPost("", issued.Token, 200)
+		httpClient := &http.Client{Transport: mcpTestBearer{issued.Token}}
+		rpc := mcp.NewClient(&mcp.Implementation{Name: "information-hub-test", Version: "1"}, nil)
+		session, err := rpc.Connect(ctx, &mcp.StreamableClientTransport{HTTPClient: httpClient, Endpoint: server.URL + "/mcp"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer session.Close()
+		tools, err := session.ListTools(ctx, &mcp.ListToolsParams{})
+		if err != nil || len(tools.Tools) != 2 {
+			t.Fatalf("unexpected tools: %v, %v", tools, err)
+		}
+		search, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "hub_search_records", Arguments: hub.Object{"text": "mcp-scope-fixture"}})
+		if err != nil || search.IsError {
+			t.Fatalf("search failed: %v, %v", search, err)
+		}
+		raw, err := json.Marshal(search.StructuredContent)
+		if err != nil || !bytes.Contains(raw, []byte("mcp-allowed")) || bytes.Contains(raw, []byte("mcp-hidden")) || !bytes.Contains(raw, []byte(`"total":1`)) {
+			t.Fatalf("unexpected scoped response: %s, %v", raw, err)
+		}
+		for _, args := range []hub.Object{{"collection": "mcp-hidden"}, {"collection": "mcp-allowed", "limit": 2}} {
+			result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "hub_query_records", Arguments: args})
+			if err != nil || !result.IsError {
+				t.Fatalf("expected tool error: %v, %v", result, err)
+			}
+		}
+		must("DELETE", "/mcp/tokens/"+issued.ID, nil, 204, nil)
+		mcpPost("", issued.Token, 401)
+	})
 }

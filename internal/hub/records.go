@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -43,6 +44,14 @@ func (s *Store) Record(ctx context.Context, slug, key string) (Record, error) {
 }
 
 func (s *Store) Batch(ctx context.Context, actor, slug string, ops []Operation) ([]Record, error) {
+	return s.batch(ctx, actor, slug, nil, ops)
+}
+
+func (s *Store) BatchMCP(ctx context.Context, actor, slug string, collections []string, op Operation) ([]Record, error) {
+	return s.batch(ctx, actor, slug, collections, []Operation{op})
+}
+
+func (s *Store) batch(ctx context.Context, actor, slug string, collections []string, ops []Operation) ([]Record, error) {
 	if len(ops) == 0 || len(ops) > 500 {
 		return nil, Invalid("一括操作は 1〜500 件を指定してください")
 	}
@@ -51,6 +60,13 @@ func (s *Store) Batch(ctx context.Context, actor, slug string, ops []Operation) 
 		c, err := scanCollection(tx.QueryRow(ctx, selectCollection+` WHERE c.slug=$1`, slug))
 		if err != nil {
 			return err
+		}
+		if collections != nil {
+			for _, relation := range c.Relations {
+				if !slices.Contains(collections, relation.Collection) {
+					return &Error{403, "Collection access denied for record relations"}
+				}
+			}
 		}
 		schema, err := compile(c.Definition)
 		if err != nil {

@@ -1,5 +1,6 @@
 {
   "name": "information-hub",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "workspaces": ["web", "packages/n8n-nodes-information-hub"],

@@ -19,6 +19,20 @@ location /api/ {
     proxy_cache off;
 }
 
+location = /mcp {
+    resolver 127.0.0.11 valid=10s;
+    set $backend http://api:8080;
+    proxy_pass $backend;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Connection "";
+    proxy_read_timeout 30s;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_cache off;
+    client_max_body_size 1m;
+}
+
 location /_app/immutable/ {
     expires 365d;
     try_files $uri =404;
