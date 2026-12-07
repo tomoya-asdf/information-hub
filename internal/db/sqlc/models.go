@@ -38,6 +38,30 @@ type IntegrationSetting struct {
 	N8nUrl string `json:"n8n_url"`
 }
 
+type McpLog struct {
+	ID         int64              `json:"id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	Credential string             `json:"credential"`
+	Tool       string             `json:"tool"`
+	Status     int32              `json:"status"`
+}
+
+type McpSetting struct {
+	ID            int32    `json:"id"`
+	Enabled       bool     `json:"enabled"`
+	MaxItems      int32    `json:"max_items"`
+	DisabledTools []string `json:"disabled_tools"`
+}
+
+type McpToken struct {
+	ID          string             `json:"id"`
+	Label       string             `json:"label"`
+	TokenHash   string             `json:"token_hash"`
+	Tools       []string           `json:"tools"`
+	Collections []string           `json:"collections"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type Outbox struct {
 	ID         int64              `json:"id"`
 	Type       string             `json:"type"`
