@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { version } from '../../../../package.json';
   import { ArrowDownToLine, ClipboardList, Copy, Database, ExternalLink, KeyRound, Palette, Plus, Trash2, Upload, UsersRound, Webhook as HookIcon, Workflow } from '$lib/icons';
   import { api, errorMessage, formatDate, type ApiKey, type Audit, type Collection, type Delivery, type Notify, type User, type Webhook } from '$lib/api';
   import { colorModes, type ColorMode } from '$lib/theme';
@@ -68,7 +69,14 @@
   }
 </script>
 
-<div class="page-heading"><div><p class="breadcrumb">ワークスペース</p><h1>設定</h1><p>外観、アクセス権、外部連携、ワークスペースデータを管理します。</p></div><a class="button button-outline" href="/api/v1/openapi.yaml" target="_blank" rel="noreferrer">OpenAPI <ExternalLink size={15} /></a></div>
+<div class="page-heading">
+  <div>
+    <p class="breadcrumb">ワークスペース</p>
+    <div class="inline"><h1>設定</h1><span class="count-badge">Information Hub v{version}</span></div>
+    <p>外観、アクセス権、外部連携、ワークスペースデータを管理します。</p>
+  </div>
+  <a class="button button-outline" href="/api/v1/openapi.yaml" target="_blank" rel="noreferrer">OpenAPI <ExternalLink size={15} /></a>
+</div>
 <nav class="tabs" aria-label="設定のカテゴリ">{#each (admin ? tabs : tabs.slice(0, 2)) as item (item.id)}{@const Icon = item.icon}<button class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => { tab = item.id; n8nKey = ''; }}><Icon size={16} />{item.name}</button>{/each}</nav>
 {#if error && !modal}<p class="error-box" role="alert">{error}</p>{/if}
 {#if secret}<div class="notice"><KeyRound size={19} /><div><strong>{tab === 'hooks' ? 'Webhook の署名シークレット' : '作成した API キー'}</strong><code>{secret}</code><p>この画面でコピーして保管してください。</p></div><Button variant="outline" size="icon" aria-label="コピー" onclick={() => act(async () => { await navigator.clipboard.writeText(secret); notify('コピーしました'); })}><Copy size={16} /></Button></div>{/if}

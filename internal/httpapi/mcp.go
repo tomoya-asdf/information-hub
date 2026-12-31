@@ -19,7 +19,7 @@ import (
 	"information-hub/internal/hub"
 )
 
-const mcpVersion = "0.2.1"
+const mcpVersion = "0.2.2"
 const mcpMaxBytes = 1 << 20
 
 type mcpSettings struct {

@@ -50,7 +50,7 @@ jobs:
   draft:
     runs-on: ubuntu-latest
     needs: publish
-    if: github.event.created
+    if: github.event.deleted == false
     permissions:
       contents: write
       packages: read
