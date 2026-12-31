@@ -1,11 +1,12 @@
 <script lang="ts">
   import { Activity, CalendarClock } from '$lib/icons';
   import { api, display, errorMessage, formatDate, type Collection, type Notify, type HubEvent, type QueryResult, type SavedQuery, type Widget } from '$lib/api';
+  import ActivityWidget from './ActivityWidget.svelte';
   import RecordForm from '../RecordForm.svelte';
   import DataTable from '../DataTable.svelte';
 
   const visualComponents = { chart: () => import('./Chart.svelte'), map: () => import('./Map.svelte') };
-  let { widget, event, queries, collections, edit, notify }: { collections: Collection[]; edit: boolean; notify: Notify; widget: Widget; event?: HubEvent; queries: SavedQuery[] } = $props();
+  let { widget, event, queries, collections, edit, notify, revision, changed }: { revision: number; changed: () => void; collections: Collection[]; edit: boolean; notify: Notify; widget: Widget; event?: HubEvent; queries: SavedQuery[] } = $props();
   const options = $derived(widget.options ?? {});
   const saved = $derived(queries.find((q) => q.slug === widget.savedQuery));
   const collection = $derived(saved?.query.collection || widget.query?.collection || widget.collection);
@@ -30,7 +31,8 @@
   $effect(() => {
     const slug = widget.savedQuery;
     const query = widget.query ?? (widget.collection ? { collection: widget.collection, limit: 100 } : undefined);
-    if (widget.type === 'form' || widget.type === 'markdown' || (!slug && !query)) return;
+    if (widget.type === 'activity' || widget.type === 'counter' || widget.type === 'form' || widget.type === 'markdown' || (!slug && !query)) return;
+    void revision;
     if (event?.collection === collection) event?.id;
     let active = true;
     loading = true; problem = '';
@@ -57,13 +59,17 @@
   {/if}
 {/snippet}
 
-{#if widget.type === 'form'}
+{#if widget.type === 'activity' || widget.type === 'counter'}
+  {#key JSON.stringify([widget.type, widget.collection, options])}
+    <ActivityWidget collection={widget.collection ?? ''} counter={widget.type === 'counter'} {options} {edit} {changed} {revision} {event} />
+  {/key}
+{:else if widget.type === 'form'}
   {@const target = collections.find(c => c.slug === widget.collection)}
   {#if !target}<p class="error-box">登録先のコレクションがありません</p>
   {:else if !edit}<p class="table-empty">入力には編集権限が必要です。配置の編集中は登録できません。</p>
   {:else}
     {#key target.slug + ':' + target.version}
-      <RecordForm collection={target} saved={() => notify(target.name + ' に登録しました')} />
+      <RecordForm collection={target} saved={() => { changed(); notify(target.name + ' に登録しました'); }} />
     {/key}
   {/if}
 {:else if problem}<p class="error-box">{problem}</p>

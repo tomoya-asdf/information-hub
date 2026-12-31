@@ -955,7 +955,7 @@ export interface components {
         Widget: {
             id: string;
             /** @enum {string} */
-            type: "table" | "chart" | "map" | "timeline" | "stat" | "markdown" | "form";
+            type: "table" | "chart" | "map" | "timeline" | "stat" | "markdown" | "form" | "counter" | "activity";
             title: string;
             x: number;
             y: number;

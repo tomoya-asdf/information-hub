@@ -8,7 +8,7 @@
   let { page, collections, queries, event, edit, changed, notify }: {
     page: Page; collections: Collection[]; queries: SavedQuery[]; event?: HubEvent; edit: boolean; changed: () => Promise<void>; notify: Notify;
   } = $props();
-  const widgetTypes: [Widget['type'], string][] = [['form','入力フォーム'],['table','テーブル'],['chart','グラフ'],['map','地図'],['timeline','タイムライン'],['stat','統計'],['markdown','Markdown']];
+  const widgetTypes: [Widget['type'], string][] = [['form','入力フォーム'],['counter','カウンター'],['activity','活動カレンダー'],['table','テーブル'],['chart','グラフ'],['map','地図'],['timeline','タイムライン'],['stat','統計'],['markdown','Markdown']];
   let draft = $state<Widget[]>([]);
   let name = $state('');
   let description = $state('');
@@ -18,6 +18,7 @@
   let busy = $state(false);
   let error = $state('');
   let modal = $state('');
+  const direct = (type: Widget['type']) => ['form', 'counter', 'activity'].includes(type);
   let form = $state<Widget>();
   let options = $state('');
   let localError = $state('');
@@ -40,8 +41,8 @@
       const snapshot = grid?.snapshot() ?? draft;
       const geometry = snapshot.find((w) => w.id === form?.id);
       const w = { ...form, ...(geometry ? { x: geometry.x, y: geometry.y, w: geometry.w, h: geometry.h } : {}), options: parseObject(options) };
-      if (w.type === 'form') delete w.savedQuery;
-      if (w.type !== 'form' && w.type !== 'markdown' && inlineQuery.trim()) w.query = parseObject(inlineQuery) as Widget['query']; else delete w.query;
+      if (direct(w.type)) delete w.savedQuery;
+      if (!direct(w.type) && w.type !== 'markdown' && inlineQuery.trim()) w.query = parseObject(inlineQuery) as Widget['query']; else delete w.query;
       if (w.type === 'markdown') { delete w.collection; delete w.savedQuery; }
       if (w.type !== 'markdown' && !w.savedQuery && !w.query && !w.collection) throw new Error('データソースを選択してください。');
       draft = geometry ? snapshot.map((item) => item.id === w.id ? w : item) : [...snapshot, w];
@@ -82,11 +83,12 @@
         {#each widgetTypes as [value, label]}<option value={value}>{label}</option>{/each}
       </select></label></div>
       {#if form.type !== 'markdown'}<div class="form-grid"><label>コレクション<select value={form.collection ?? ''} onchange={(e) => { if (form) { form.collection = e.currentTarget.value || undefined; if (form.collection) form.savedQuery = undefined; } }}><option value="">選択</option>{#each collections as c (c.slug)}<option value={c.slug}>{c.name}</option>{/each}</select></label>
-        {#if form.type !== 'form'}<label>保存済みクエリ<select value={form.savedQuery ?? ''} onchange={(e) => { if (form) { form.savedQuery = e.currentTarget.value || undefined; if (form.savedQuery) { form.collection = undefined; inlineQuery = ''; } } }}><option value="">選択</option>{#each queries as q (q.slug)}<option value={q.slug}>{q.name}</option>{/each}</select></label>{/if}</div>
-        {#if form.type !== 'form'}<details><summary>インラインクエリを設定</summary><label>クエリ JSON<textarea class="code-input" rows="4" bind:value={inlineQuery} disabled={!!form.savedQuery}></textarea></label></details>{/if}
+        {#if !direct(form.type)}<label>保存済みクエリ<select value={form.savedQuery ?? ''} onchange={(e) => { if (form) { form.savedQuery = e.currentTarget.value || undefined; if (form.savedQuery) { form.collection = undefined; inlineQuery = ''; } } }}><option value="">選択</option>{#each queries as q (q.slug)}<option value={q.slug}>{q.name}</option>{/each}</select></label>{/if}</div>
+        {#if !direct(form.type)}<details><summary>インラインクエリを設定</summary><label>クエリ JSON<textarea class="code-input" rows="4" bind:value={inlineQuery} disabled={!!form.savedQuery}></textarea></label></details>{/if}
       {/if}
       <label>表示オプション JSON <textarea class="code-input" rows="5" bind:value={options} spellcheck="false" required></textarea><small>
         {#if form.type === 'form'}登録先のスキーマから入力欄を生成します。設定例は docs/forms.md を参照してください。
+        {:else if form.type === 'counter' || form.type === 'activity'}日付・回数の項目名を dayField、countField で指定します（既定は day、times）。
         {:else if form.type === 'chart'}label（横軸）、value（値）、kind（bar または line）
         {:else if form.type === 'map'}latitude、longitude、label
         {:else if form.type === 'timeline'}date、label
