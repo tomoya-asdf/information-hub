@@ -170,10 +170,13 @@ func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) 
 		}
 		ids := map[string]bool{}
 		for _, w := range v.Widgets {
-			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
+			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown", "form"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
 				return Invalid("ウィジェットの種類、配置、または識別子が無効です")
 			}
 			ids[w.ID] = true
+			if w.Type == "form" && (w.Collection == "" || w.Query != nil || w.SavedQuery != "") {
+				return Invalid("フォームには登録先コレクションだけを指定してください")
+			}
 			if w.SavedQuery != "" {
 				if _, err := loadResource[SavedQuery](ctx, tx, "queries", w.SavedQuery); err != nil {
 					return err

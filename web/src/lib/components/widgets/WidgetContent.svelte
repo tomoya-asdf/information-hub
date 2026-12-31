@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Activity, CalendarClock } from '$lib/icons';
-  import { api, display, errorMessage, formatDate, type HubEvent, type QueryResult, type SavedQuery, type Widget } from '$lib/api';
+  import { api, display, errorMessage, formatDate, type Collection, type Notify, type HubEvent, type QueryResult, type SavedQuery, type Widget } from '$lib/api';
+  import RecordForm from '../RecordForm.svelte';
   import DataTable from '../DataTable.svelte';
 
   const visualComponents = { chart: () => import('./Chart.svelte'), map: () => import('./Map.svelte') };
-  let { widget, event, queries }: { widget: Widget; event?: HubEvent; queries: SavedQuery[] } = $props();
+  let { widget, event, queries, collections, edit, notify }: { collections: Collection[]; edit: boolean; notify: Notify; widget: Widget; event?: HubEvent; queries: SavedQuery[] } = $props();
   const options = $derived(widget.options ?? {});
   const saved = $derived(queries.find((q) => q.slug === widget.savedQuery));
   const collection = $derived(saved?.query.collection || widget.query?.collection || widget.collection);
@@ -14,7 +15,7 @@
   let markdown = $state('');
   const optionsColumns = $derived(Array.isArray(options.columns) ? options.columns.map(String) : []);
   const rows = $derived(result?.groups.length ? result.groups : (result?.records ?? []).map((r) => r.data));
-  const columns = $derived((optionsColumns.length ? optionsColumns : [...new Set(rows.flatMap(Object.keys))].slice(0, 16)).map((id) => ({ id, label: id })));
+  const columns = $derived((optionsColumns.length ? optionsColumns : [...new Set(rows.flatMap(Object.keys))].slice(0, 16)).map((id) => ({ id, label: String((options.labels as Record<string,string>)?.[id] ?? id) })));
   const recordsByData = $derived(new Map(result?.records.map((item) => [item.data, item])));
 
   $effect(() => {
@@ -29,7 +30,7 @@
   $effect(() => {
     const slug = widget.savedQuery;
     const query = widget.query ?? (widget.collection ? { collection: widget.collection, limit: 100 } : undefined);
-    if (widget.type === 'markdown' || (!slug && !query)) return;
+    if (widget.type === 'form' || widget.type === 'markdown' || (!slug && !query)) return;
     if (event?.collection === collection) event?.id;
     let active = true;
     loading = true; problem = '';
@@ -56,7 +57,16 @@
   {/if}
 {/snippet}
 
-{#if problem}<p class="error-box">{problem}</p>
+{#if widget.type === 'form'}
+  {@const target = collections.find(c => c.slug === widget.collection)}
+  {#if !target}<p class="error-box">登録先のコレクションがありません</p>
+  {:else if !edit}<p class="table-empty">入力には編集権限が必要です。配置の編集中は登録できません。</p>
+  {:else}
+    {#key target.slug + ':' + target.version}
+      <RecordForm collection={target} saved={() => notify(target.name + ' に登録しました')} />
+    {/key}
+  {/if}
+{:else if problem}<p class="error-box">{problem}</p>
 {:else if widget.type !== 'markdown' && loading && !result}<div class="table-empty">読み込み中…</div>
 {:else if widget.type !== 'markdown' && !result}<div class="table-empty">データソースを指定してください</div>
 {:else}

@@ -36,13 +36,14 @@
     const label = String(options.label ?? 'label');
     const value = String(options.value ?? 'count');
     const line = options.kind === 'line';
+    const points = options.reverse === true ? [...rows].reverse() : rows;
     chart?.setOption({
       textStyle: { fontFamily: 'inherit', color: colors.label },
       tooltip: { trigger: 'axis', renderMode: 'richText', confine: true, backgroundColor: colors.surface, borderColor: colors.line, textStyle: { color: colors.ink } },
       grid: { top: 12, right: 16, bottom: 42, left: 54 },
-      xAxis: { type: 'category', data: rows.map((r) => String(r[label] ?? '—')), axisLabel: { color: colors.label, overflow: 'truncate', width: 100 }, axisLine: { lineStyle: { color: colors.line } } },
-      yAxis: { type: 'value', axisLabel: { color: colors.label }, splitLine: { lineStyle: { color: colors.grid } } },
-      series: [{ type: line ? 'line' : 'bar', data: rows.map((r) => r[value] != null && Number.isFinite(Number(r[value])) ? Number(r[value]) : null), color: colors.series, smooth: line, barMaxWidth: 42 }],
+      xAxis: { type: 'category', data: points.map((r) => String(r[label] ?? '—')), axisLabel: { color: colors.label, overflow: 'truncate', width: 100 }, axisLine: { lineStyle: { color: colors.line } } },
+      yAxis: { type: 'value', scale: options.scale === true, axisLabel: { color: colors.label }, splitLine: { lineStyle: { color: colors.grid } } },
+      series: [{ type: line ? 'line' : 'bar', data: points.map((r) => r[value] != null && Number.isFinite(Number(r[value])) ? Number(r[value]) : null), color: colors.series, smooth: line && options.smooth !== false, barMaxWidth: 42 }],
     });
   });
 </script>

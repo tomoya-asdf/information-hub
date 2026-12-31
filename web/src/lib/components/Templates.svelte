@@ -116,7 +116,14 @@
     function add(slug?: string) {
       if (!slug || names.has(slug)) return;
       names.add(slug);
-      for (const rel of collections.find((c) => c.slug === slug)?.relations ?? []) add(rel.collection);
+      const dependency = collections.find(c => c.slug === slug);
+      for (const rel of dependency?.relations ?? []) add(rel.collection);
+      for (const field of Object.values(dependency?.schema.properties ?? {})) {
+        const sources = (field as { 'x-sources'?: unknown })?.['x-sources'];
+        if (Array.isArray(sources)) for (const item of sources) {
+          if (typeof item?.collection === 'string') add(item.collection);
+        }
+      }
     }
     for (const w of page?.widgets ?? []) { add(w.collection); add(w.query?.collection); }
     for (const q of saved) add(q.query.collection);

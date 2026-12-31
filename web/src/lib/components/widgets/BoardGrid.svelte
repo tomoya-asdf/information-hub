@@ -3,12 +3,12 @@
   import type { GridStack, GridStackWidget } from 'gridstack';
   import 'gridstack/dist/gridstack.min.css';
   import { Grip, Pencil, X } from '$lib/icons';
-  import type { HubEvent, SavedQuery, Widget } from '$lib/api';
+  import type { Collection, Notify, HubEvent, SavedQuery, Widget } from '$lib/api';
   import Button from '../ui/button/button.svelte';
   import WidgetContent from './WidgetContent.svelte';
 
-  let { widgets, editing, event, queries, configure, remove }: {
-    widgets: Widget[]; editing: boolean; event?: HubEvent; queries: SavedQuery[];
+  let { collections, edit, notify, widgets, editing, event, queries, configure, remove }: {
+    collections: Collection[]; edit: boolean; notify: Notify; widgets: Widget[]; editing: boolean; event?: HubEvent; queries: SavedQuery[];
     configure: (id: string) => void; remove: (id: string) => void;
   } = $props();
   let container: HTMLDivElement;
@@ -44,7 +44,7 @@
           <h3>{#if editing}<Grip size={16} />{/if}{widget.title}</h3>
           {#if editing}<div class="inline"><Button size="icon" variant="ghost" aria-label={`${widget.title} の設定`} onclick={() => configure(widget.id)}><Pencil size={15} /></Button><Button size="icon" variant="ghost" aria-label={`${widget.title} を取り除く`} onclick={() => remove(widget.id)}><X size={15} /></Button></div>{/if}
         </header>
-        <div class="widget-content"><WidgetContent {widget} {event} {queries} /></div>
+        <div class="widget-content"><WidgetContent {collections} edit={edit && !editing} {notify} {widget} {event} {queries} /></div>
       </div>
     </div>
   {/each}

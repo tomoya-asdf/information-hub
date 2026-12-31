@@ -683,7 +683,7 @@ components:
       required: ["id","type","title","x","y","w","h"]
       properties:
         id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
-        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown"]}
+        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown","form"]}
         title: {"type":"string"}
         x: {"type":"integer"}
         y: {"type":"integer"}

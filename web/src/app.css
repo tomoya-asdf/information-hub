@@ -334,3 +334,18 @@ textarea.code-input { background: var(--surface-subtle); font: 12px/1.6 ui-monos
   .auth-brand-text p { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+
+/* Keep the saved 12-column geometry intact when reading a form page on a phone. */
+@media (max-width: 760px) {
+  .grid-stack:not(.editing):has(.widget-content form) {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;
+    height: auto !important; min-height: 0 !important; margin: 0;
+  }
+  .grid-stack:not(.editing):has(.widget-content form) > .grid-stack-item {
+    position: relative !important; inset: auto !important; width: 100% !important; height: auto !important;
+  }
+  .grid-stack:not(.editing):has(.widget-content form) .widget-card {
+    position: relative !important; inset: auto !important; height: 310px;
+  }
+  .grid-stack:not(.editing):has(.widget-content form) .widget-card:has(form) { height: auto !important; }
+}
