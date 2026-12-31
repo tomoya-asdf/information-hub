@@ -9,6 +9,16 @@ Information Hub 0.2.0 では、同じアプリに Streamable HTTP の `/mcp` を
 3. 直接接続は管理画面の URL をコピーします。既存の Web コンテナ経由で `/mcp` にアクセスできます。HTTP はローカル、SSH 転送、または内部ネットワークで使い、公開時は HTTPS を使います。
 4. MCPHub からは Compose オーバーレイで接続し、接続先 URL に `http://information-hub-mcp:8080/mcp`、接続先ヘッダーに `Authorization: Bearer <Information Hub の MCP トークン>` を設定します。Gateway のクライアント認証用キーは別に発行します。
 
+Linux で GitHub Release または GHCR のイメージを使う場合は、`.env` に次の行を追加します。`bash scripts/setup.sh` で更新するときも API が MCPHub のネットワークに接続されます。
+
+```dotenv
+COMPOSE_FILE=compose.yaml:infra/compose/mcp.yaml
+```
+
+起動前に、MCPHub が外部ネットワーク `mcp-backend` に接続されていることと、`infra/compose/mcp.yaml` の固定 IP がそのネットワーク内で未使用であることを確認してください。`docker compose` で `-f` を明示する場合は、`COMPOSE_FILE` が無視されるため `-f infra/compose/mcp.yaml` も指定します。
+
+## クライアントの設定例
+
 ```toml
 [mcp_servers.information_hub]
 url = "http://127.0.0.1:8080/mcp"

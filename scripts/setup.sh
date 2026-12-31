@@ -97,10 +97,11 @@ prefix=$(setting HUB_IMAGE_PREFIX)
 tag=$(setting HUB_IMAGE_TAG)
 prefix=${prefix:-information-hub}
 tag=${tag:-local}
-compose_options=(-f compose.yaml)
+# Let Compose read COMPOSE_FILE from .env for prebuilt images.
+compose_options=()
 up_options=(-d --wait)
 if [[ "$tag" == local && "$prefix" != ghcr.io/* ]]; then
-  compose_options+=(-f infra/compose/build.yaml)
+  compose_options=(-f compose.yaml -f infra/compose/build.yaml)
   up_options+=(--build)
 elif [[ "$prefix" == information-hub && "$tag" =~ $release_tag_pattern ]]; then
   if ! docker image inspect "$prefix-api:$tag" "$prefix-gateway:$tag" >/dev/null 2>&1; then
