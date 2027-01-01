@@ -56,3 +56,17 @@ Go 1.25、Node.js 24、PostgreSQL を使用します。`DATABASE_URL` と `HUB_B
 SQL のクエリやマイグレーションを変更したら、`go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0 generate -f internal/db/sqlc.yaml` で Go コードを再生成します。
 
 `go test ./...` は `TEST_DATABASE_URL` を指定すると DB 統合テストも実行します。Playwright は検証用の `HUB_TEST_URL` と `HUB_TEST_BOOTSTRAP` を設定して `npm run test:e2e` を実行します。
+
+## 一覧の並び順と個別 Export
+
+管理者と編集者はコレクション、ダッシュボード、保存済みクエリの一覧でハンドルをドラッグするか、ハンドルにフォーカスして矢印キーで移動できます。順序はワークスペース全体で共有されます。
+
+設定の Import / Export では、必要な項目を選択して JSON を保存します。API は `GET /api/v1/export?section=collections&section=queries` のように指定できます。省略すると全種類が対象です。レコードは collections を含めて data=true とした場合のみ出力されます。参照先は自動追加されません。個別に移行する場合は、コレクション、クエリ、ダッシュボードの順に Import します。
+
+## ダッシュボードの絞り込み
+
+1. 編集画面で日付選択、コンボボックス（単一選択）、リストボックス（複数選択）のいずれかを追加します。日付は端末の今日から始まります。選択した値は閲覧中の画面だけに適用されます。
+2. コンボボックスとリストボックスではコレクションまたはクエリを選び、表示オプションに `{"value":"code","label":"name"}` のように値と表示名の項目を指定します。コレクション直接指定では先頭500件の値から重複を除きます。必要に応じて候補を絞ったクエリを用意してください。
+3. 統計、グラフ、テーブル、地図、タイムラインで「絞り込みに使うウィジェット」と項目識別子を設定します。日付は YYYY-MM-DD の日付項目を指定します。選択条件はクエリの既存条件に追加され、集計前に適用されます。例として日付項目 day で絞り込む統計に `{"collection":"meals","metrics":[{"op":"sum","field":"kcal","as":"total"}]}` と表示オプション `{"value":"total","unit":"kcal"}` を指定すると選択日の合計が表示されます。
+
+体重の統計には `{"value":"kg","unit":"kg","bmiCollection":"profile","heightField":"height"}` を指定すると、profile で最後に更新されたレコードの身長（cm）と表示中の体重（kg）から BMI を計算します。BMI のリンクから身長の登録・修正ができます。

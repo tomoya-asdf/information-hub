@@ -18,7 +18,7 @@
   const widths = new SvelteMap<string, number>();
   const minWidth = 72;
   const defaultWidth = 150;
-  const actionsWidth = 125;
+  const actionsWidth = 166;
   const detailsWidth = 72;
   const tableWidth = $derived(widths.size
     ? columns.reduce((total, { id }) => total + (widths.get(id) ?? defaultWidth), detailsWidth + (rowActions ? actionsWidth : 0))
@@ -87,11 +87,12 @@
   <div class="table-scroll">
     <table class:resized={tableWidth !== undefined} style:width={tableWidth === undefined ? undefined : `${tableWidth}px`}>
       <colgroup>
-        {#each columns as { id } (id)}<col style:width={tableWidth === undefined ? undefined : `${widths.get(id) ?? defaultWidth}px`} />{/each}
         {#if rowActions}<col style:width={`${actionsWidth}px`} />{/if}
+        {#each columns as { id } (id)}<col style:width={tableWidth === undefined ? undefined : `${widths.get(id) ?? defaultWidth}px`} />{/each}
         <col style:width={`${detailsWidth}px`} />
       </colgroup>
       <thead><tr>
+        {#if rowActions}<th scope="col">操作</th>{/if}
         {#each table.getFlatHeaders() as header (header.id)}<th scope="col" data-column={header.column.id} aria-sort={header.column.getIsSorted() === 'asc' ? 'ascending' : header.column.getIsSorted() === 'desc' ? 'descending' : 'none'}>
           <button type="button" class="sort-label" onclick={header.column.getToggleSortingHandler()}><span>{header.column.columnDef.header}</span>
             {#if header.column.getIsSorted() === 'asc'}<ArrowUp size={13} />{:else if header.column.getIsSorted() === 'desc'}<ArrowDown size={13} />{:else}<ChevronsUpDown size={13} />{/if}
@@ -101,14 +102,13 @@
             onpointerup={stopResize} onpointercancel={stopResize} onlostpointercapture={stopResize}
             onkeydown={(event) => resizeWithKeyboard(event, header.column.id)}></button>
         </th>{/each}
-        {#if rowActions}<th scope="col">操作</th>{/if}
         <th scope="col" class="details-column">詳細</th>
       </tr></thead>
       <tbody>{#each table.getRowModel().rows as row (row.id)}<tr ondblclick={(event) => openRowDetails(event, row.original)}>
+        {#if rowActions}<td>{@render rowActions(row.original)}</td>{/if}
         {#each row.getVisibleCells() as cell (cell.id)}
           <td title={display(cell.getValue())}>{display(cell.getValue())}</td>
         {/each}
-        {#if rowActions}<td>{@render rowActions(row.original)}</td>{/if}
         <td class="details-column"><Button variant="outline" size="sm" class="details-button" onclick={(event) => openDetails(row.original, event.currentTarget)}>詳細</Button></td>
       </tr>{/each}</tbody>
     </table>

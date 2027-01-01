@@ -6,7 +6,7 @@
   import { calculate, fill, initial, type Fields } from '$lib/forms';
   import Button from './ui/button/button.svelte';
 
-  let { collection, record, close, saved }: { collection: Collection; record?: RecordItem; close?: () => void; saved: () => void | Promise<void> } = $props();
+  let { collection, record, copy, close, saved }: { collection: Collection; record?: RecordItem; copy?: Record<string, unknown>; close?: () => void; saved: () => void | Promise<void> } = $props();
   const properties = $derived((collection.schema.properties ?? {}) as Fields);
   const fields = $derived(Object.entries(properties).sort((a,b) =>
     (a[1]?.['x-order'] ?? 0) - (b[1]?.['x-order'] ?? 0)));
@@ -20,7 +20,7 @@
     try { return calculate(properties, values); } catch { return {}; }
   });
   function reset() {
-    values = record ? { ...record.data } : initial(properties, values);
+    values = record ? { ...record.data } : copy ? { ...copy } : initial(properties, values);
     raw = pretty(values);
     jsonMode = fields.length === 0;
   }

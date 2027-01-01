@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { version } from '../../../../package.json';
   import { ArrowDownToLine, ClipboardList, Copy, Database, ExternalLink, KeyRound, Palette, Plus, Trash2, Upload, UsersRound, Webhook as HookIcon, Workflow } from '$lib/icons';
   import { api, errorMessage, formatDate, type ApiKey, type Audit, type Collection, type Delivery, type Notify, type User, type Webhook } from '$lib/api';
   import { colorModes, type ColorMode } from '$lib/theme';
@@ -33,7 +32,13 @@
   let error = $state('');
   let busy = $state(false);
   let upload = $state<FileList>();
+  const exportTypes = { collections: 'コレクション定義', queries: 'クエリ', pages: 'ダッシュボード', templates: 'テンプレート', settings: '連携先' };
+  let sections = $state(Object.keys(exportTypes));
   let includeData = $state(false);
+  const exportURL = $derived('/api/v1/export?' + new URLSearchParams([
+    ...sections.map(section => ['section', section]),
+    ['data', String(sections.includes('collections') && includeData)],
+  ]));
   let replace = $state(false);
   let target = $state<{ id: string; label: string }>();
 
@@ -72,7 +77,7 @@
 <div class="page-heading">
   <div>
     <p class="breadcrumb">ワークスペース</p>
-    <div class="inline"><h1>設定</h1><span class="count-badge">Information Hub v{version}</span></div>
+    <h1>設定</h1>
     <p>外観、アクセス権、外部連携、ワークスペースデータを管理します。</p>
   </div>
   <a class="button button-outline" href="/api/v1/openapi.yaml" target="_blank" rel="noreferrer">OpenAPI <ExternalLink size={15} /></a>
@@ -92,7 +97,7 @@
     <p>このブラウザに保存します。</p>
   </section>
 {:else if tab === 'mcp' && admin}
-  <McpSettings {notify} />
+  <McpSettings {collections} {notify} />
 {:else if tab === 'keys'}
   <section class="panel"><div class="panel-header"><div><h2>API キー</h2><p>外部サービスでは Authorization: Bearer ヘッダーに指定します。</p></div><Button onclick={() => open('key')}><Plus size={16} />API キーを作成</Button></div>
     {#each keys as k (k.id)}<div class="list-row"><span class="icon-tile"><KeyRound size={18} /></span><div class="row-main"><strong>{k.name}</strong><small>{k.role} · {formatDate(k.createdAt)}</small></div><Button variant="ghost" size="icon" aria-label={`${k.name} を失効`} onclick={() => remove(k.id, k.name)}><Trash2 size={16} /></Button></div>{:else}<div class="table-empty">API キーがありません</div>{/each}
@@ -111,7 +116,16 @@
   </section>
   <section class="panel result-panel"><div class="panel-header"><div><h2>最近の配信</h2></div><Button variant="outline" size="sm" onclick={() => act(() => load('hooks'))}>更新</Button></div><DataTable rows={deliveries} columns={[{ id: 'eventId', label: 'イベント' }, { id: 'webhookId', label: 'Webhook' }, { id: 'state', label: '状態' }, { id: 'attempts', label: '試行回数' }, { id: 'error', label: 'エラー' }]} emptyText="配信履歴がありません" /></section>
 {:else if tab === 'data'}
-  <div class="settings-grid"><section class="panel settings-card form-stack"><h2>Export</h2><p>コレクション定義、クエリ、ダッシュボード、テンプレート、連携先を JSON に保存します。</p><label class="check-label"><input type="checkbox" bind:checked={includeData} />レコードデータを含める</label><a class="button button-outline" href={`/api/v1/export?data=${includeData}`} download><ArrowDownToLine size={16} />JSON をダウンロード</a></section>
+  <div class="settings-grid"><section class="panel settings-card form-stack"><h2>Export</h2>
+    <p>JSON に保存する項目を選択してください。個別に Import する場合は、参照先のコレクションやクエリを先に用意してください。</p>
+    <label class="check-label"><input type="checkbox" checked={sections.length === Object.keys(exportTypes).length} onchange={e => sections = e.currentTarget.checked ? Object.keys(exportTypes) : []} />すべて選択</label>
+    {#each Object.entries(exportTypes) as [key, title]}
+      <label class="check-label"><input type="checkbox" value={key} bind:group={sections} />{title}</label>
+    {/each}
+    <label class="check-label"><input type="checkbox" disabled={!sections.includes('collections')} bind:checked={includeData} />レコードデータを含める</label>
+    {#if sections.length}<a class="button button-outline" href={exportURL} download><ArrowDownToLine size={16} />JSON をダウンロード</a>
+    {:else}<small>出力する項目を選択してください。</small>{/if}
+  </section>
     <section class="panel settings-card"><form class="form-stack" onsubmit={submitImport}><h2>Import</h2><p>Information Hub の JSON を読み込みます。</p><label>JSON ファイル<input type="file" accept=".json,application/json" bind:files={upload} required /></label><label class="check-label"><input type="checkbox" bind:checked={replace} />一致する識別子を上書き</label><Button type="submit" disabled={busy}><Upload size={16} />ファイルを読み込む</Button></form></section></div>
 {:else if tab === 'users'}
   <section class="panel"><div class="panel-header"><div><h2>ユーザーと権限</h2><p>管理者、編集者、閲覧者のアクセスを管理します。</p></div><Button onclick={() => open('user')}><Plus size={16} />ユーザーを追加</Button></div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SortableList from './SortableList.svelte';
   import { Code2, Pencil, Play, Plus, Trash2 } from '$lib/icons';
   import { api, errorMessage, parseObject, type Collection, type Notify, type QueryResult, type SavedQuery } from '$lib/api';
   import { slugSchema } from '$lib/validation';
@@ -40,12 +41,12 @@
 {#if error}<p class="error-box" role="alert">{error}</p>{/if}
 <section class="panel">
   {#if !queries.length}<div class="empty-state"><span class="feature-icon"><Code2 size={23} /></span><h2>保存済みクエリがありません</h2><p>コレクションを絞り込むクエリを作成できます。</p></div>{/if}
-  {#each queries as q (q.slug)}
+  <SortableList items={queries} kind="queries" {edit} {changed} {notify}>{#snippet children(q)}
     <div class="list-row"><span class="icon-tile"><Code2 size={18} /></span><div class="row-main"><strong>{q.name}</strong><small>{q.query.collection} · {q.slug}</small></div>
       <Button variant="outline" size="sm" disabled={busy} onclick={() => run(q)}><Play size={14} />実行</Button>
       {#if edit}<Button variant="ghost" size="icon" aria-label="クエリを編集" onclick={() => { selected = q; modal = 'edit'; }}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label="クエリを削除" onclick={() => { selected = q; modal = 'delete'; }}><Trash2 size={16} /></Button>{/if}
     </div>
-  {/each}
+  {/snippet}</SortableList>
 </section>
 {#if result && current}<section class="panel result-panel"><div class="panel-header"><div><h2>{current.name}</h2><p>{result.total} 件のレコードに一致</p></div></div>
   {#key current.slug}<DataTable {rows} {columns} getRecord={result.groups.length ? undefined : (row) => recordsByID.get(String(row.$id))} />{/key}

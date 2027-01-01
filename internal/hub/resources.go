@@ -67,7 +67,7 @@ type resourceReader interface {
 }
 
 func resources[T any](ctx context.Context, db resourceReader, kind string) ([]T, error) {
-	rows, err := db.Query(ctx, `SELECT definition FROM resources WHERE kind=$1 ORDER BY slug`, kind)
+	rows, err := db.Query(ctx, `SELECT definition FROM resources WHERE kind=$1 ORDER BY display_order,slug`, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -170,10 +170,18 @@ func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) 
 		}
 		ids := map[string]bool{}
 		for _, w := range v.Widgets {
-			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown", "form", "counter", "activity"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
+			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown", "form", "counter", "activity", "combo", "list", "date"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
 				return Invalid("ウィジェットの種類、配置、または識別子が無効です")
 			}
 			ids[w.ID] = true
+			if source, ok := w.Options["bmiCollection"].(string); ok && source != "" {
+				if err := requireCollection(ctx, tx, source); err != nil {
+					return err
+				}
+			}
+			if w.Type == "date" && (w.Collection != "" || w.SavedQuery != "" || w.Query != nil) {
+				return Invalid("日付選択にはデータソースを指定できません")
+			}
 			if (w.Type == "form" || w.Type == "counter" || w.Type == "activity") && (w.Collection == "" || w.Query != nil || w.SavedQuery != "") {
 				return Invalid("フォーム・カウンター・活動カレンダーには対象コレクションだけを指定してください")
 			}
@@ -260,7 +268,8 @@ func validateTemplate(b Bundle, automation string) error {
 	}
 	for _, page := range b.Pages {
 		for _, w := range page.Widgets {
-			if w.Collection != "" && !collections[w.Collection] || w.Query != nil && !collections[w.Query.Collection] || w.SavedQuery != "" && !queries[w.SavedQuery] {
+			source, _ := w.Options["bmiCollection"].(string)
+			if source != "" && !collections[source] || w.Collection != "" && !collections[w.Collection] || w.Query != nil && !collections[w.Query.Collection] || w.SavedQuery != "" && !queries[w.SavedQuery] {
 				return Invalid("ウィジェットに必要なコレクションと保存済みクエリを含めてください")
 			}
 		}
@@ -307,52 +316,100 @@ func (s *Store) DeleteResource(ctx context.Context, actor, kind, slug string) er
 	})
 }
 
-func (s *Store) Export(ctx context.Context, data bool) (Bundle, error) {
+func (s *Store) Reorder(ctx context.Context, actor, kind string, slugs []string) error {
+	if kind != "collections" && kind != "pages" && kind != "queries" {
+		return Invalid("並び替えの対象が無効です")
+	}
+	return s.Mutate(ctx, func(tx pgx.Tx) error {
+		// Reject incomplete or stale lists, including duplicates, before committing.
+		var count int
+		if err := tx.QueryRow(ctx, `SELECT CASE WHEN $1::text='collections' THEN (SELECT count(*) FROM collections)
+			ELSE (SELECT count(*) FROM resources WHERE kind=$1) END`, kind).Scan(&count); err != nil {
+			return err
+		}
+		if count != len(slugs) {
+			return Conflict("一覧を再読み込みしてください")
+		}
+		query := `UPDATE resources r SET display_order=p.pos FROM unnest($1::text[]) WITH ORDINALITY p(slug,pos)
+			WHERE r.slug=p.slug AND r.kind=$2`
+		args := []any{slugs, kind}
+		if kind == "collections" {
+			query = `UPDATE collections c SET display_order=p.pos FROM unnest($1::text[]) WITH ORDINALITY p(slug,pos)
+				WHERE c.slug=p.slug`
+			args = args[:1]
+		}
+		tag, err := tx.Exec(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != int64(count) {
+			return Conflict("一覧を再読み込みしてください")
+		}
+		return audit(ctx, tx, actor, kind+".reorder", kind)
+	})
+}
+
+func (s *Store) Export(ctx context.Context, data bool, sections []string) (Bundle, error) {
 	b := Bundle{Format: 1}
+	for _, section := range sections {
+		if !slices.Contains([]string{"collections", "pages", "queries", "templates", "settings"}, section) {
+			return b, Invalid("Export の対象が無効です")
+		}
+	}
+	include := func(section string) bool { return len(sections) == 0 || slices.Contains(sections, section) }
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return b, err
 	}
 	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, selectCollection+` ORDER BY c.slug`)
-	if err != nil {
-		return b, err
-	}
-	collections, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Collection, error) { return scanCollection(row) })
-	if err != nil {
-		return b, err
-	}
-	for _, c := range collections {
-		b.Collections = append(b.Collections, c.CollectionInput)
-		if !data {
-			continue
-		}
-		records, err := readRecords(ctx, tx, c.Slug)
+	if include("collections") {
+		rows, err := tx.Query(ctx, selectCollection+` ORDER BY c.display_order,c.slug`)
 		if err != nil {
 			return b, err
 		}
-		dataset := Dataset{Collection: c.Slug, Records: make([]RecordInput, 0, len(records))}
-		for _, r := range records {
-			dataset.Records = append(dataset.Records, RecordInput{ID: r.ID, Data: r.Data})
+		collections, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Collection, error) { return scanCollection(row) })
+		if err != nil {
+			return b, err
 		}
-		b.Data = append(b.Data, dataset)
+		for _, c := range collections {
+			b.Collections = append(b.Collections, c.CollectionInput)
+			if !data {
+				continue
+			}
+			records, err := readRecords(ctx, tx, c.Slug)
+			if err != nil {
+				return b, err
+			}
+			dataset := Dataset{Collection: c.Slug, Records: make([]RecordInput, 0, len(records))}
+			for _, r := range records {
+				dataset.Records = append(dataset.Records, RecordInput{ID: r.ID, Data: r.Data})
+			}
+			b.Data = append(b.Data, dataset)
+		}
 	}
-	if b.Pages, err = resources[Page](ctx, tx, "pages"); err != nil {
-		return b, err
+	if include("pages") {
+		if b.Pages, err = resources[Page](ctx, tx, "pages"); err != nil {
+			return b, err
+		}
 	}
-	if b.Queries, err = resources[SavedQuery](ctx, tx, "queries"); err != nil {
-		return b, err
+	if include("queries") {
+		if b.Queries, err = resources[SavedQuery](ctx, tx, "queries"); err != nil {
+			return b, err
+		}
 	}
-	if b.Templates, err = resources[Template](ctx, tx, "templates"); err != nil {
-		return b, err
+	if include("templates") {
+		if b.Templates, err = resources[Template](ctx, tx, "templates"); err != nil {
+			return b, err
+		}
 	}
-	var settings Settings
-	settings, err = settingsFrom(ctx, tx)
-	if err != nil {
-		return b, err
-	}
-	if settings.N8NURL != "" {
-		b.Settings = &settings
+	if include("settings") {
+		settings, err := settingsFrom(ctx, tx)
+		if err != nil {
+			return b, err
+		}
+		if settings.N8NURL != "" {
+			b.Settings = &settings
+		}
 	}
 	return b, tx.Commit(ctx)
 }

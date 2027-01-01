@@ -25,7 +25,7 @@ func scanCollection(row pgx.Row) (Collection, error) {
 }
 
 func (s *Store) Collections(ctx context.Context) ([]Collection, error) {
-	rows, err := s.Pool.Query(ctx, selectCollection+` ORDER BY c.slug`)
+	rows, err := s.Pool.Query(ctx, selectCollection+` ORDER BY c.display_order,c.slug`)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +172,7 @@ func (s *Store) DeleteCollection(ctx context.Context, actor, slug string) error 
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM collections c JOIN schema_versions v ON (v.collection,v.version)=(c.slug,c.current_version)
 			WHERE c.slug<>$1 AND coalesce(v.definition->'relations','[]'::jsonb) @> jsonb_build_array(jsonb_build_object('collection',$1::text)))
 			OR EXISTS(SELECT FROM resources WHERE (kind='queries' AND definition->'query'->>'collection'=$1)
-			OR (kind='pages' AND EXISTS(SELECT FROM jsonb_array_elements(definition->'widgets') w WHERE w->>'collection'=$1 OR w->'query'->>'collection'=$1)))
+			OR (kind='pages' AND EXISTS(SELECT FROM jsonb_array_elements(definition->'widgets') w WHERE w->>'collection'=$1 OR w->'query'->>'collection'=$1 OR w->'options'->>'bmiCollection'=$1)))
 			OR EXISTS(SELECT FROM webhooks WHERE collection=$1)`, slug).Scan(&referenced); err != nil {
 			return err
 		}

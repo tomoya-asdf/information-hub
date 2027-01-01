@@ -31,6 +31,7 @@ type Collection struct {
 	Description    string             `json:"description"`
 	CurrentVersion int32              `json:"current_version"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	DisplayOrder   pgtype.Int4        `json:"display_order"`
 }
 
 type IntegrationSetting struct {
@@ -89,9 +90,10 @@ type RecordRelation struct {
 }
 
 type Resource struct {
-	Kind       string `json:"kind"`
-	Slug       string `json:"slug"`
-	Definition []byte `json:"definition"`
+	Kind         string      `json:"kind"`
+	Slug         string      `json:"slug"`
+	Definition   []byte      `json:"definition"`
+	DisplayOrder pgtype.Int4 `json:"display_order"`
 }
 
 type SchemaVersion struct {

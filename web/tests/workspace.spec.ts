@@ -104,7 +104,7 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
   await page.getByRole('link', { name: '設定', exact: true }).click();
-  await expect(page.getByText(`Information Hub v${pkg.version}`, { exact: true })).toBeVisible();
+  await expect(page.locator('.sidebar').getByText(`v${pkg.version}`, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '外観' }).click();
   const html = page.locator('html');
   const mode = page.getByLabel('カラーモード');

@@ -201,6 +201,20 @@ paths:
       responses:
         '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/QueryResult"}}}}
         'default': {"$ref":"#/components/responses/Error"}
+  /order/{kind}:
+    put:
+      operationId: reorder
+      summary: Save the complete workspace display order
+      parameters:
+        - {name: kind, in: path, required: true, schema: {type: string, enum: [collections, pages, queries]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [slugs], properties: {slugs: {type: array, uniqueItems: true, items: {type: string}}}}
+      responses:
+        '204': {description: Saved}
+        'default': {"$ref":"#/components/responses/Error"}
   /pages:
     get:
       operationId: "listPages"
@@ -311,7 +325,9 @@ paths:
       operationId: "exportBundle"
       summary: "Export settings, definitions, and optional records"
       security: [{"session":[]}]
-      parameters: [{"name":"data","in":"query","required":false,"schema":{"type":"boolean"}}]
+      parameters:
+        - {name: data, in: query, schema: {type: boolean}}
+        - {name: section, in: query, schema: {type: array, items: {type: string, enum: [collections, queries, pages, templates, settings]}}}
       description: "Required role: admin."
       responses:
         '200': {"description":"Success","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Bundle"}}}}
@@ -683,7 +699,7 @@ components:
       required: ["id","type","title","x","y","w","h"]
       properties:
         id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
-        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown","form","counter","activity"]}
+        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown","form","counter","activity","combo","list","date"]}
         title: {"type":"string"}
         x: {"type":"integer"}
         y: {"type":"integer"}

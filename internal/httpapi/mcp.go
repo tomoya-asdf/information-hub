@@ -19,7 +19,7 @@ import (
 	"information-hub/internal/hub"
 )
 
-const mcpVersion = "0.2.2"
+const mcpVersion = "0.2.3"
 const mcpMaxBytes = 1 << 20
 
 type mcpSettings struct {
@@ -232,7 +232,7 @@ func (s *server) mcpAdmin(r chi.Router) {
 			in.Enabled, in.MaxItems, in.Disabled)
 		return empty(w, err)
 	}))
-	r.Post("/mcp/tokens", body(func(w http.ResponseWriter, r *http.Request, in struct {
+	saveToken := body(func(w http.ResponseWriter, r *http.Request, in struct {
 		Label       string   `json:"label"`
 		Tools       []string `json:"tools"`
 		Collections []string `json:"collections"`
@@ -241,17 +241,49 @@ func (s *server) mcpAdmin(r chi.Router) {
 		if in.Label == "" || len(in.Label) > 120 || len(in.Tools) == 0 || !s.knownMCPTools(in.Tools) || len(in.Collections) == 0 || len(in.Collections) > 100 {
 			return hub.Invalid("名前、ツール、コレクションを指定してください")
 		}
-		for _, slug := range in.Collections {
-			if !hub.ValidSlug(slug) && !(slug == "*" && len(in.Collections) == 1) {
+		for i, slug := range in.Collections {
+			if slices.Contains(in.Collections[:i], slug) || (!hub.ValidSlug(slug) && !(slug == "*" && len(in.Collections) == 1)) {
 				return hub.Invalid("コレクション識別子を確認してください")
 			}
 		}
-		id, token := hub.Token()[:24], "ihm_"+hub.Token()
-		_, err := s.store.Pool.Exec(r.Context(),
-			"INSERT INTO mcp_tokens(id,label,token_hash,tools,collections) VALUES ($1,$2,$3,$4,$5)",
-			id, in.Label, mcpHash(token), in.Tools, in.Collections)
+		ctx := r.Context()
+		id, token := param(r, "id"), ""
+		err := s.store.Mutate(ctx, func(tx pgx.Tx) error {
+			if in.Collections[0] != "*" {
+				var n int
+				if err := tx.QueryRow(ctx, "SELECT count(*) FROM collections WHERE slug=ANY($1)", in.Collections).Scan(&n); err != nil {
+					return err
+				}
+				if n != len(in.Collections) {
+					return hub.Invalid("存在するコレクションを選択してください")
+				}
+			}
+			action := "mcp.token.update"
+			if r.Method == http.MethodPost {
+				id, token = hub.Token()[:24], "ihm_"+hub.Token()
+				action = "mcp.token.create"
+				if _, err := tx.Exec(ctx, "INSERT INTO mcp_tokens(id,label,token_hash,tools,collections) VALUES ($1,$2,$3,$4,$5)", id, in.Label, mcpHash(token), in.Tools, in.Collections); err != nil {
+					return err
+				}
+			} else {
+				tag, err := tx.Exec(ctx, "UPDATE mcp_tokens SET label=$2,tools=$3,collections=$4 WHERE id=$1", id, in.Label, in.Tools, in.Collections)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() == 0 {
+					return hub.Missing("トークンが見つかりません")
+				}
+			}
+			_, err := tx.Exec(ctx, "INSERT INTO audit_log(actor,action,target) VALUES ($1,$2,$3)", user(r).Email, action, id)
+			return err
+		})
+		if r.Method == http.MethodPut {
+			return empty(w, err)
+		}
 		return created(w, hub.Object{"id": id, "token": token}, err)
-	}))
+	})
+	r.Post("/mcp/tokens", saveToken)
+	r.Put("/mcp/tokens/{id}", saveToken)
 	r.Delete("/mcp/tokens/{id}", handle(func(w http.ResponseWriter, r *http.Request) error {
 		_, err := s.store.Pool.Exec(r.Context(), "DELETE FROM mcp_tokens WHERE id=$1", param(r, "id"))
 		return empty(w, err)

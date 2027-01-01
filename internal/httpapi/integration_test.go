@@ -278,6 +278,25 @@ func TestWorkspaceIntegration(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("webhook was not delivered")
 	}
+	var partial hub.Bundle
+	must("GET", "/export?section=collections", nil, 200, &partial)
+	if len(partial.Collections) == 0 || len(partial.Pages)+len(partial.Queries)+len(partial.Data) != 0 || partial.Settings != nil {
+		t.Fatalf("unexpected partial export: %+v", partial)
+	}
+	must("GET", "/export?section=bad", nil, 400, nil)
+	must("PUT", "/order/collections", hub.Object{"slugs": []string{"missing"}}, 409, nil)
+	slugs := []string{}
+	for i := len(partial.Collections) - 1; i >= 0; i-- {
+		slugs = append(slugs, partial.Collections[i].Slug)
+	}
+	must("PUT", "/order/collections", hub.Object{"slugs": slugs}, 204, nil)
+	var ordered []hub.Collection
+	must("GET", "/collections", nil, 200, &ordered)
+	for i, c := range ordered {
+		if c.Slug != slugs[i] {
+			t.Fatal("display order not saved")
+		}
+	}
 	var bundle json.RawMessage
 	must("GET", "/export?data=true", nil, 200, &bundle)
 	if bytes.Contains(bundle, []byte(viewer.Token)) || bytes.Contains(bundle, []byte(webhook.URL)) || bytes.Contains(bundle, []byte("one-time-test-key")) || !bytes.Contains(bundle, []byte("New Movie")) {
@@ -394,6 +413,22 @@ func TestWorkspaceIntegration(t *testing.T) {
 			if err != nil || !result.IsError {
 				t.Fatalf("expected tool error: %v, %v", result, err)
 			}
+		}
+		change := hub.Object{"label": "changed", "tools": []string{"hub_search_records"}, "collections": []string{"missing-collection"}}
+		must("PUT", "/mcp/tokens/"+issued.ID, change, 400, nil)
+		change["collections"] = []string{"mcp-hidden"}
+		must("PUT", "/mcp/tokens/"+issued.ID, change, 204, nil)
+		tools, err = session.ListTools(ctx, &mcp.ListToolsParams{})
+		if err != nil || len(tools.Tools) != 1 || tools.Tools[0].Name != "hub_search_records" {
+			t.Fatalf("updated tools: %+v %v", tools, err)
+		}
+		search, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "hub_search_records", Arguments: hub.Object{"text": "mcp-scope-fixture"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err = json.Marshal(search)
+		if err != nil || !bytes.Contains(raw, []byte("mcp-hidden")) || bytes.Contains(raw, []byte("mcp-allowed")) {
+			t.Fatal("updated scope not applied")
 		}
 		must("DELETE", "/mcp/tokens/"+issued.ID, nil, 204, nil)
 		mcpPost("", issued.Token, 401)

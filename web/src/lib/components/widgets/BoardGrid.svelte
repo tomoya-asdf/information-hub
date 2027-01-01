@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { SvelteMap } from 'svelte/reactivity';
+  import { localDay } from '$lib/activity';
   import { onMount } from 'svelte';
   import type { GridStack, GridStackWidget } from 'gridstack';
   import 'gridstack/dist/gridstack.min.css';
@@ -11,6 +13,11 @@
     collections: Collection[]; edit: boolean; notify: Notify; widgets: Widget[]; editing: boolean; event?: HubEvent; queries: SavedQuery[];
     configure: (id: string) => void; remove: (id: string) => void;
   } = $props();
+  const selections = new SvelteMap<string, unknown[]>();
+  const today = localDay();
+  function selection(id: string) {
+    return selections.get(id) ?? (widgets.some(w => w.id === id && w.type === 'date') ? [today] : []);
+  }
   let revision = $state(0);
   let container: HTMLDivElement;
   let grid = $state.raw<GridStack>();
@@ -45,7 +52,8 @@
           <h3>{#if editing}<Grip size={16} />{/if}{widget.title}</h3>
           {#if editing}<div class="inline"><Button size="icon" variant="ghost" aria-label={`${widget.title} の設定`} onclick={() => configure(widget.id)}><Pencil size={15} /></Button><Button size="icon" variant="ghost" aria-label={`${widget.title} を取り除く`} onclick={() => remove(widget.id)}><X size={15} /></Button></div>{/if}
         </header>
-        <div class="widget-content"><WidgetContent {revision} changed={() => revision++} {collections} edit={edit && !editing} {notify} {widget} {event} {queries} /></div>
+        <div class="widget-content"><WidgetContent selected={selection(widget.id)} select={values => selections.set(widget.id, values)}
+          filter={selection(String(widget.options?.filterWidget ?? ''))} {revision} changed={() => revision++} {collections} edit={edit && !editing} {notify} {widget} {event} {queries} /></div>
       </div>
     </div>
   {/each}

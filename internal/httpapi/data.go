@@ -127,6 +127,9 @@ func pagination(r *http.Request) (int, int, error) {
 
 func (s *server) resourceRoutes(r chi.Router) {
 	edit, admin := role(false), role(true)
+	r.With(edit).Put("/order/{kind}", body(func(w http.ResponseWriter, r *http.Request, in struct {
+		Slugs []string `json:"slugs"`
+	}) error { return empty(w, s.store.Reorder(r.Context(), user(r).Email, param(r, "kind"), in.Slugs)) }))
 	r.Get("/pages", handle(func(w http.ResponseWriter, r *http.Request) error {
 		v, e := s.store.Pages(r.Context())
 		if v == nil && e == nil {
@@ -204,7 +207,7 @@ func (s *server) resourceRoutes(r chi.Router) {
 		return ok(w, workflow)
 	}))
 	r.With(admin).Get("/export", handle(func(w http.ResponseWriter, r *http.Request) error {
-		b, e := s.store.Export(r.Context(), r.URL.Query().Get("data") == "true")
+		b, e := s.store.Export(r.Context(), r.URL.Query().Get("data") == "true", r.URL.Query()["section"])
 		if e != nil {
 			return e
 		}

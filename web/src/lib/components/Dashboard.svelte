@@ -8,7 +8,7 @@
   let { page, collections, queries, event, edit, changed, notify }: {
     page: Page; collections: Collection[]; queries: SavedQuery[]; event?: HubEvent; edit: boolean; changed: () => Promise<void>; notify: Notify;
   } = $props();
-  const widgetTypes: [Widget['type'], string][] = [['form','入力フォーム'],['counter','カウンター'],['activity','活動カレンダー'],['table','テーブル'],['chart','グラフ'],['map','地図'],['timeline','タイムライン'],['stat','統計'],['markdown','Markdown']];
+  const widgetTypes: [Widget['type'], string][] = [['form','入力フォーム'],['combo','コンボボックス'],['list','リストボックス'],['date','日付選択'],['counter','カウンター'],['activity','活動カレンダー'],['table','テーブル'],['chart','グラフ'],['map','地図'],['timeline','タイムライン'],['stat','統計'],['markdown','Markdown']];
   let draft = $state<Widget[]>([]);
   let name = $state('');
   let description = $state('');
@@ -22,8 +22,13 @@
   let form = $state<Widget>();
   let options = $state('');
   let localError = $state('');
+  let filterWidget = $state('');
+  let filterField = $state('');
+  const selector = (type: Widget['type']) => ['combo', 'list', 'date'].includes(type);
+  const standalone = (type: Widget['type']) => type === 'markdown' || type === 'date';
   let inlineQuery = $state('');
   const widgets = $derived(editing ? draft : page.widgets);
+  const controls = $derived(widgets.filter(w => selector(w.type) && w.id !== form?.id));
 
   function start() { draft = structuredClone($state.snapshot(page.widgets)); name = page.name; description = page.description ?? ''; editing = true; version++; }
   function stop() { editing = false; error = ''; version++; }
@@ -32,9 +37,15 @@
     const current = snapshot.find((w) => w.id === id);
     const identifier = crypto.getRandomValues(new Uint32Array(1))[0].toString(16);
     form = current ? { ...current } : { id: `widget-${identifier}`, type: 'table', title: 'テーブル', x: 0, y: Math.max(0, ...snapshot.map((w) => w.y + w.h)), w: 6, h: 4 };
-    options = pretty(form.options ?? {}); inlineQuery = form.query ? pretty(form.query) : ''; localError = ''; modal = 'widget';
+    const { filterWidget: source, filterField: field, ...rest } = form.options ?? {};
+    filterWidget = String(source ?? ''); filterField = String(field ?? '');
+    options = pretty(rest); inlineQuery = form.query ? pretty(form.query) : ''; localError = ''; modal = 'widget';
   }
-  function deleteWidget(id: string) { draft = (grid?.snapshot() ?? draft).filter((widget) => widget.id !== id); version++; }
+  function deleteWidget(id: string) { draft = (grid?.snapshot() ?? draft).filter((widget) => widget.id !== id).map(widget => {
+    if (widget.options?.filterWidget !== id) return widget;
+    const { filterWidget, filterField, ...options } = widget.options;
+    return { ...widget, options };
+  }); version++; }
   function saveWidget(e: SubmitEvent) {
     e.preventDefault(); if (!form) return;
     try {
@@ -42,9 +53,14 @@
       const geometry = snapshot.find((w) => w.id === form?.id);
       const w = { ...form, ...(geometry ? { x: geometry.x, y: geometry.y, w: geometry.w, h: geometry.h } : {}), options: parseObject(options) };
       if (direct(w.type)) delete w.savedQuery;
-      if (!direct(w.type) && w.type !== 'markdown' && inlineQuery.trim()) w.query = parseObject(inlineQuery) as Widget['query']; else delete w.query;
-      if (w.type === 'markdown') { delete w.collection; delete w.savedQuery; }
-      if (w.type !== 'markdown' && !w.savedQuery && !w.query && !w.collection) throw new Error('データソースを選択してください。');
+      if (!direct(w.type) && !standalone(w.type) && inlineQuery.trim()) w.query = parseObject(inlineQuery) as Widget['query']; else delete w.query;
+      if (filterWidget && !selector(w.type) && !direct(w.type) && !standalone(w.type)) {
+        w.options.filterWidget = filterWidget;
+        w.options.filterField = filterField.trim();
+        if (!w.options.filterField) throw new Error('絞り込む項目を指定してください。');
+      }
+      if (standalone(w.type)) { delete w.collection; delete w.savedQuery; }
+      if (!standalone(w.type) && !w.savedQuery && !w.query && !w.collection) throw new Error('データソースを選択してください。');
       draft = geometry ? snapshot.map((item) => item.id === w.id ? w : item) : [...snapshot, w];
       version++; modal = '';
     } catch (e) { localError = errorMessage(e); }
@@ -79,12 +95,20 @@
 {#if modal === 'widget' && form}
   <Dialog title="ウィジェットの設定" close={() => modal = ''} wide>
     <form class="form-stack" onsubmit={saveWidget}>
-      <div class="form-grid"><label>タイトル<input bind:value={form.title} required /></label><label>表示形式<select bind:value={form.type} onchange={() => { if (form) { form.title = widgetTypes.find(([type]) => type === form?.type)?.[1] ?? form.title; options = form.type === 'markdown' ? pretty({ markdown: '## メモ\n' }) : pretty({}); } }}>
+      <div class="form-grid"><label>タイトル<input bind:value={form.title} required /></label><label>表示形式<select bind:value={form.type} onchange={() => { if (form) { form.title = widgetTypes.find(([type]) => type === form?.type)?.[1] ?? form.title; options = form.type === 'markdown' ? pretty({ markdown: '## メモ\n' }) : form.type === 'combo' || form.type === 'list' ? pretty({ value: 'name', label: 'name' }) : pretty({}); } }}>
         {#each widgetTypes as [value, label]}<option value={value}>{label}</option>{/each}
       </select></label></div>
-      {#if form.type !== 'markdown'}<div class="form-grid"><label>コレクション<select value={form.collection ?? ''} onchange={(e) => { if (form) { form.collection = e.currentTarget.value || undefined; if (form.collection) form.savedQuery = undefined; } }}><option value="">選択</option>{#each collections as c (c.slug)}<option value={c.slug}>{c.name}</option>{/each}</select></label>
+      {#if !standalone(form.type)}<div class="form-grid"><label>コレクション<select value={form.collection ?? ''} onchange={(e) => { if (form) { form.collection = e.currentTarget.value || undefined; if (form.collection) form.savedQuery = undefined; } }}><option value="">選択</option>{#each collections as c (c.slug)}<option value={c.slug}>{c.name}</option>{/each}</select></label>
         {#if !direct(form.type)}<label>保存済みクエリ<select value={form.savedQuery ?? ''} onchange={(e) => { if (form) { form.savedQuery = e.currentTarget.value || undefined; if (form.savedQuery) { form.collection = undefined; inlineQuery = ''; } } }}><option value="">選択</option>{#each queries as q (q.slug)}<option value={q.slug}>{q.name}</option>{/each}</select></label>{/if}</div>
         {#if !direct(form.type)}<details><summary>インラインクエリを設定</summary><label>クエリ JSON<textarea class="code-input" rows="4" bind:value={inlineQuery} disabled={!!form.savedQuery}></textarea></label></details>{/if}
+      {/if}
+      {#if !direct(form.type) && !standalone(form.type) && !selector(form.type) && controls.length}
+        <div class="form-grid">
+          <label>絞り込みに使うウィジェット<select bind:value={filterWidget}><option value="">なし</option>
+            {#each controls as control}<option value={control.id}>{control.title}</option>{/each}
+          </select></label>
+          {#if filterWidget}<label>絞り込む項目の識別子<input required bind:value={filterField} placeholder="例：day" /></label>{/if}
+        </div>
       {/if}
       <label>表示オプション JSON <textarea class="code-input" rows="5" bind:value={options} spellcheck="false" required></textarea><small>
         {#if form.type === 'form'}登録先のスキーマから入力欄を生成します。設定例は docs/forms.md を参照してください。
@@ -92,7 +116,9 @@
         {:else if form.type === 'chart'}label（横軸）、value（値）、kind（bar または line）
         {:else if form.type === 'map'}latitude、longitude、label
         {:else if form.type === 'timeline'}date、label
-        {:else if form.type === 'stat'}value、unit。value を省略するとレコード数を表示します。
+        {:else if form.type === 'stat'}value、unit。value を省略するとレコード数を表示します。体重（kg）には bmiCollection と heightField（身長 cm）で BMI を併記できます。
+        {:else if form.type === 'date'}初期値は今日です。連動する統計やテーブルの設定で、このウィジェットと日付項目を選択してください。
+        {:else if form.type === 'combo' || form.type === 'list'}value（値）と label（表示名）に項目の識別子を指定します。連動する統計やテーブルの設定で、このウィジェットを選択してください。
         {:else if form.type === 'markdown'}markdown に表示する本文を指定します。
         {:else}columns に表示するフィールド識別子の配列を指定できます。{/if}
       </small></label>

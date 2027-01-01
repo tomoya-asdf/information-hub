@@ -310,6 +310,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/order/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the complete workspace display order */
+        put: operations["reorder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pages": {
         parameters: {
             query?: never;
@@ -955,7 +972,7 @@ export interface components {
         Widget: {
             id: string;
             /** @enum {string} */
-            type: "table" | "chart" | "map" | "timeline" | "stat" | "markdown" | "form" | "counter" | "activity";
+            type: "table" | "chart" | "map" | "timeline" | "stat" | "markdown" | "form" | "counter" | "activity" | "combo" | "list" | "date";
             title: string;
             x: number;
             y: number;
@@ -1663,6 +1680,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    reorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "collections" | "pages" | "queries";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slugs: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listPages: {
         parameters: {
             query?: never;
@@ -1945,6 +1989,7 @@ export interface operations {
         parameters: {
             query?: {
                 data?: boolean;
+                section?: ("collections" | "queries" | "pages" | "templates" | "settings")[];
             };
             header?: never;
             path?: never;

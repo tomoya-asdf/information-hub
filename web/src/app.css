@@ -102,7 +102,9 @@ code { font-family: ui-monospace, monospace; }
 .sidebar { display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh; background: var(--sidebar); color: #dceae2; padding: 26px 16px 14px; z-index: 20; }
 .brand { display: flex; align-items: center; gap: 11px; font-size: 20px; letter-spacing: -.035em; font-weight: 760; color: #f5fcf6; line-height: 1.2; }
 .brand-name { min-width: 0; overflow-wrap: anywhere; }
-.sidebar .brand { margin: 1px 8px 30px; font-size: 18px; }
+.sidebar .brand { margin: 1px 0 30px; font-size: 16px; gap: 7px; }
+.brand-version { color: #bcdac8; font-weight: 500; font-size: 11px; letter-spacing: 0; }
+@media (max-width: 1100px) { .sidebar .brand-icon { width: 28px; height: 28px; } .sidebar .brand { font-size: 14px; gap: 5px; } }
 .brand-icon { width: 35px; height: 35px; border-radius: 11px; background: #caeed3; color: #205842; display: inline-grid; place-items: center; flex: 0 0 auto; }
 .workspace-tag { display: flex; gap: 10px; align-items: center; border: 1px solid #fff2; border-radius: 9px; padding: 9px; margin: 0 3px 24px; background: #fff06b07; }
 .workspace-symbol { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 7px; background: #26483d; color: #a9d7b9; flex: 0 0 auto; }

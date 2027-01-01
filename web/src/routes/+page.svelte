@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { version } from '../../../package.json';
   import { onMount } from 'svelte';
   import { Activity, ArrowDownUp, ArrowRight, Boxes, ChevronRight, CircleHelp, Command, Database, LayoutDashboard, Layers3, LogOut, Menu, Plus, Search, Settings as SettingsIcon, Table2, X } from '$lib/icons';
   import { api, ApiError, display, errorMessage, formatDate, type Collection, type HubEvent, type Page, type QueryResult, type SavedQuery, type User } from '$lib/api';
   import { nameSchema, slugSchema } from '$lib/validation';
   import { colorModeKey, readColorMode, type ColorMode } from '$lib/theme';
+  import SortableList from '$lib/components/SortableList.svelte';
   import Auth from '$lib/components/Auth.svelte';
   import Button from '$lib/components/ui/button/button.svelte';
   import CollectionEditor from '$lib/components/CollectionEditor.svelte';
@@ -160,7 +162,7 @@
   <div class="app-shell">
     {#if menu}<button class="mobile-scrim" aria-label="メニューを閉じる" onclick={() => menu = false}></button>{/if}
     <aside class:menu class="sidebar">
-      <a href="#overview" class="brand"><span class="brand-icon"><Layers3 size={21} /></span><span class="brand-name">Information Hub</span></a>
+      <a href="#overview" class="brand"><span class="brand-icon"><Layers3 size={21} /></span><span class="brand-name">Information Hub</span><small class="brand-version">v{version}</small></a>
       <div class="workspace-tag"><span class="workspace-symbol"><Boxes size={16} /></span><div><strong>ワークスペース</strong><small>セルフホスト</small></div></div>
       <nav class="main-nav" aria-label="メインメニュー">
         {#each nav as item (item.id)}{@const Icon = item.icon}
@@ -205,13 +207,13 @@
         {:else if section === 'collections'}
           <div class="page-heading"><div><p class="breadcrumb">データ管理</p><h1>コレクション</h1><p>スキーマを定義してレコードを管理します。</p></div>{#if edit}<Button onclick={() => modal = 'collection'}><Plus size={17} />コレクションを作成</Button>{/if}</div>
           <section class="panel"><div class="panel-header"><div><h2>コレクション一覧 <span class="count-badge">{collections.length}</span></h2></div></div>
-            {#each collections as item (item.slug)}{@render collectionRow(item)}{:else}<div class="empty-state"><span class="feature-icon"><Database size={24} /></span><h2>コレクションがありません</h2>{#if edit}<Button variant="outline" onclick={() => modal = 'collection'}><Plus size={16} />コレクションを作成</Button>{/if}</div>{/each}
+            {#if collections.length}<SortableList items={collections} kind="collections" {edit} changed={refresh} {notify}>{#snippet children(item)}{@render collectionRow(item)}{/snippet}</SortableList>{:else}<div class="empty-state"><span class="feature-icon"><Database size={24} /></span><h2>コレクションがありません</h2>{#if edit}<Button variant="outline" onclick={() => modal = 'collection'}><Plus size={16} />コレクションを作成</Button>{/if}</div>{/if}
           </section>
         {:else if section === 'dashboards' && currentPage}
           {#key currentPage.slug}<Dashboard page={currentPage} {collections} {queries} {event} {edit} changed={refresh} {notify} />{/key}
         {:else if section === 'dashboards'}
           <div class="page-heading"><div><p class="breadcrumb">可視化</p><h1>ダッシュボード</h1><p>テーブル、グラフ、地図などを組み合わせてページを作成できます。</p></div>{#if edit}<Button onclick={createPage}><Plus size={17} />ダッシュボードを作成</Button>{/if}</div>
-          {#if pages.length}<div class="template-grid">{#each pages as page (page.slug)}<a class="panel template-card" href={`#dashboards/${page.slug}`}><span class="feature-icon"><LayoutDashboard size={22} /></span><h2>{page.name}</h2><p>{page.description || `${page.widgets.length} 件のウィジェット`}</p><span class="card-link">ダッシュボードを開く <ArrowRight size={15} /></span></a>{/each}</div>
+          {#if pages.length}<div class="template-grid"><SortableList items={pages} kind="pages" {edit} changed={refresh} {notify}>{#snippet children(page)}<a class="panel template-card" href={`#dashboards/${page.slug}`}><span class="feature-icon"><LayoutDashboard size={22} /></span><h2>{page.name}</h2><p>{page.description || `${page.widgets.length} 件のウィジェット`}</p><span class="card-link">ダッシュボードを開く <ArrowRight size={15} /></span></a>{/snippet}</SortableList></div>
           {:else}<div class="panel empty-state"><span class="feature-icon"><LayoutDashboard size={24} /></span><h2>ダッシュボードがありません</h2>{#if edit}<Button variant="outline" onclick={createPage}><Plus size={16} />ダッシュボードを作成</Button>{/if}</div>{/if}
         {:else if section === 'queries'}<Queries {queries} {collections} {edit} changed={refresh} {notify} />
         {:else if section === 'templates'}<Templates {collections} {pages} {queries} {edit} admin={user.role === 'admin'} changed={refresh} {navigate} {notify} />

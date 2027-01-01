@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, Code2, History, Pencil, Plus, Search, Trash2 } from '$lib/icons';
+  import { ChevronLeft, ChevronRight, Code2, Copy, History, Pencil, Plus, Search, Trash2 } from '$lib/icons';
   import { api, errorMessage, formatDate, parseObject, pretty, type Collection, type DeduplicationResult, type HubEvent, type Notify, type Query, type QueryResult, type RecordItem, type Version } from '$lib/api';
   import Button from './ui/button/button.svelte';
   import DataTable from './DataTable.svelte';
@@ -111,10 +111,12 @@
   {@const item = recordsByID.get(String(row.$id))!}
   <div class="inline"><input type="checkbox" aria-label={`${item.id} を選択`} checked={selected.includes(item.id)} onchange={(e) => toggle(item.id, e.currentTarget.checked)} />
     <Button variant="ghost" size="icon" aria-label="レコードを編集" onclick={() => { record = item; modal = 'record'; }}><Pencil size={15} /></Button>
+    <Button variant="ghost" size="icon" aria-label="レコードをコピー" title="レコードをコピー" onclick={() => { record = item; modal = 'copy'; }}><Copy size={15} /></Button>
     <Button variant="ghost" size="icon" aria-label="レコードを削除" onclick={() => { record = item; modal = 'delete-record'; }}><Trash2 size={15} /></Button></div>
 {/snippet}
 
 {#if modal === 'schema'}<CollectionEditor existing={collection} close={() => modal = ''} saved={() => refreshed('スキーマを保存しました')} />
+{:else if modal === 'copy' && record}<RecordEditor {collection} copy={record.data} close={closeRecord} saved={() => refreshed('レコードをコピーしました')} />
 {:else if modal === 'record'}<RecordEditor {collection} {record} close={closeRecord} saved={() => refreshed('レコードを保存しました')} />
 {:else if modal === 'view-record' && record}<RecordDetails data={record.data} recordID={record.id} close={closeRecord} />
 {:else if modal === 'batch'}<JsonDialog title="レコードの一括操作" description="create、update、upsert、delete を 1 回で実行できます。" label="実行" initial={{ operations: [{ action: 'create', data: {} }] }} close={() => modal = ''} submit={async (raw) => { await api(`/collections/${collection.slug}/batch`, 'POST', parseObject(raw)); await refreshed('一括操作が完了しました'); }} />

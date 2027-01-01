@@ -116,3 +116,13 @@ test.describe('mobile', () => {
     expect(await scrollPosition(page)).toEqual(before);
   });
 });
+
+test('leftmost actions can copy data into a new record', async ({ page }) => {
+  await openCollection(page, 'editor');
+  await expect(page.getByRole('columnheader').first()).toHaveText('操作');
+  await page.getByRole('button', { name: 'レコードをコピー' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'レコードをコピー' });
+  await dialog.getByRole('button', { name: 'JSON 表示' }).click();
+  expect(JSON.parse(await dialog.locator('textarea').inputValue())).toEqual(records[0].data);
+  await expect(dialog.getByRole('button', { name: '追加' })).toBeVisible();
+});
