@@ -203,14 +203,14 @@
           </div>
           <div class="overview-footer"><Activity size={16} /><span class="status-dot" class:online={connected}></span>{connected ? 'リアルタイム更新に接続済み' : 'イベント接続を待機中'}</div>
         {:else if section === 'collections' && currentCollection}
-          {#key currentCollection.slug}<CollectionPanel collection={currentCollection} {edit} {event} {recordID} changed={refresh} {notify} />{/key}
+          {#key currentCollection.slug}<CollectionPanel {collections} collection={currentCollection} {edit} {event} {recordID} changed={refresh} {notify} />{/key}
         {:else if section === 'collections'}
           <div class="page-heading"><div><p class="breadcrumb">データ管理</p><h1>コレクション</h1><p>スキーマを定義してレコードを管理します。</p></div>{#if edit}<Button onclick={() => modal = 'collection'}><Plus size={17} />コレクションを作成</Button>{/if}</div>
           <section class="panel"><div class="panel-header"><div><h2>コレクション一覧 <span class="count-badge">{collections.length}</span></h2></div></div>
             {#if collections.length}<SortableList items={collections} kind="collections" {edit} changed={refresh} {notify}>{#snippet children(item)}{@render collectionRow(item)}{/snippet}</SortableList>{:else}<div class="empty-state"><span class="feature-icon"><Database size={24} /></span><h2>コレクションがありません</h2>{#if edit}<Button variant="outline" onclick={() => modal = 'collection'}><Plus size={16} />コレクションを作成</Button>{/if}</div>{/if}
           </section>
         {:else if section === 'dashboards' && currentPage}
-          {#key currentPage.slug}<Dashboard page={currentPage} {collections} {queries} {event} {edit} changed={refresh} {notify} />{/key}
+          {#key currentPage.slug}<Dashboard {pages} page={currentPage} {collections} {queries} {event} {edit} changed={refresh} {notify} />{/key}
         {:else if section === 'dashboards'}
           <div class="page-heading"><div><p class="breadcrumb">可視化</p><h1>ダッシュボード</h1><p>テーブル、グラフ、地図などを組み合わせてページを作成できます。</p></div>{#if edit}<Button onclick={createPage}><Plus size={17} />ダッシュボードを作成</Button>{/if}</div>
           {#if pages.length}<div class="template-grid"><SortableList items={pages} kind="pages" {edit} changed={refresh} {notify}>{#snippet children(page)}<a class="panel template-card" href={`#dashboards/${page.slug}`}><span class="feature-icon"><LayoutDashboard size={22} /></span><h2>{page.name}</h2><p>{page.description || `${page.widgets.length} 件のウィジェット`}</p><span class="card-link">ダッシュボードを開く <ArrowRight size={15} /></span></a>{/snippet}</SortableList></div>

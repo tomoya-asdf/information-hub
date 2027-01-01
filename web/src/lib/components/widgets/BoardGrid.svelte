@@ -1,28 +1,37 @@
 <script lang="ts">
-  import { SvelteMap } from 'svelte/reactivity';
-  import { localDay } from '$lib/activity';
-  import { onMount } from 'svelte';
+  import { Workspace, type Designer } from '$lib/designer.svelte';
+  import { onMount, untrack }  from 'svelte';
   import type { GridStack, GridStackWidget } from 'gridstack';
   import 'gridstack/dist/gridstack.min.css';
   import { Grip, Pencil, X } from '$lib/icons';
-  import type { Collection, Notify, HubEvent, SavedQuery, Widget } from '$lib/api';
+  import type { Page, Collection, Notify, HubEvent, SavedQuery, Widget } from '$lib/api';
   import Button from '../ui/button/button.svelte';
   import WidgetContent from './WidgetContent.svelte';
 
-  let { collections, edit, notify, widgets, editing, event, queries, configure, remove }: {
+  let { pages, config, parent, ancestors, collections, edit, notify, widgets, editing, event, queries, configure, remove }: {
+    pages: Page[]; config: Designer; parent?: Workspace; ancestors: string[];
     collections: Collection[]; edit: boolean; notify: Notify; widgets: Widget[]; editing: boolean; event?: HubEvent; queries: SavedQuery[];
     configure: (id: string) => void; remove: (id: string) => void;
   } = $props();
-  const selections = new SvelteMap<string, unknown[]>();
-  const today = localDay();
-  function selection(id: string) {
-    return selections.get(id) ?? (widgets.some(w => w.id === id && w.type === 'date') ? [today] : []);
-  }
-  let revision = $state(0);
+  const workspace = untrack(() => new Workspace(config, widgets, collections, pages, edit && !editing, notify, parent));
+  $effect(() => { workspace.edit=edit && !editing; workspace.collections=collections; workspace.pages=pages; workspace.widgets=widgets; workspace.config=config; });
+  $effect(() => {
+    if (!widgets.some(w => JSON.stringify(w.options ?? {}).includes('hub.today('))) return;
+    // Recheck date expressions at local midnight in time zones with 15 minute offsets.
+    let previous = Math.floor(Date.now()/900000);
+    const timer = setInterval(() => {
+      const now = Math.floor(Date.now()/900000);
+      if (now !== previous) { previous = now; workspace.revision++; }
+    }, 30000);
+    return () => clearInterval(timer);
+  });
+  export function pending() { return workspace.dirty; }
+  function unload(e: BeforeUnloadEvent) { if (workspace.dirty) e.preventDefault(); }
   let container: HTMLDivElement;
   let grid = $state.raw<GridStack>();
   let gridError = $state(false);
   onMount(() => {
+    if (!editing) void workspace.trigger(config.onLoad);
     let active = true;
     let instance: GridStack;
     import('gridstack').then(({ GridStack }) => {
@@ -43,6 +52,8 @@
   }
 </script>
 
+<svelte:window onbeforeunload={unload} />
+{#if workspace.dirty}<small class="count-badge">未保存の変更があります</small>{/if}
 {#if gridError}<p class="error-box" role="alert">グリッドを読み込めませんでした。</p>{/if}
 <div class="grid-stack" class:editing bind:this={container}>
   {#each widgets as widget (widget.id)}
@@ -52,8 +63,7 @@
           <h3>{#if editing}<Grip size={16} />{/if}{widget.title}</h3>
           {#if editing}<div class="inline"><Button size="icon" variant="ghost" aria-label={`${widget.title} の設定`} onclick={() => configure(widget.id)}><Pencil size={15} /></Button><Button size="icon" variant="ghost" aria-label={`${widget.title} を取り除く`} onclick={() => remove(widget.id)}><X size={15} /></Button></div>{/if}
         </header>
-        <div class="widget-content"><WidgetContent selected={selection(widget.id)} select={values => selections.set(widget.id, values)}
-          filter={selection(String(widget.options?.filterWidget ?? ''))} {revision} changed={() => revision++} {collections} edit={edit && !editing} {notify} {widget} {event} {queries} /></div>
+        <div class="widget-content"><WidgetContent designing={editing} {workspace} {pages} {ancestors} revision={workspace.revision} changed={() => workspace.revision++} {collections} edit={edit && !editing} {notify} {widget} {event} {queries} /></div>
       </div>
     </div>
   {/each}

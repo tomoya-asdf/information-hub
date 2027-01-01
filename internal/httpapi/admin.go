@@ -52,6 +52,41 @@ func (s *server) adminRoutes(r chi.Router) {
 		v, e := sqlc.New(s.store.Pool).ListAudit(r.Context(), int32(limit))
 		return respond(w, v, e)
 	}))
+	r.With(admin, sessionOnly).Post("/actions/request", body(func(w http.ResponseWriter, r *http.Request, in struct {
+		URL  string     `json:"url"`
+		Data hub.Object `json:"data"`
+	}) error {
+		dest, err := s.outbound.URL(in.URL)
+		if err != nil || dest.Scheme != "https" {
+			return hub.Invalid("HTTPS の接続先を指定してください")
+		}
+		payload, err := json.Marshal(in.Data)
+		if err != nil {
+			return err
+		}
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, dest.String(), bytes.NewReader(payload))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		res, err := s.outbound.Client.Do(req)
+		if err != nil {
+			return hub.Invalid("外部 API への接続に失敗しました")
+		}
+		defer res.Body.Close()
+		if res.StatusCode < 200 || res.StatusCode >= 300 {
+			return hub.Invalid("外部 API が HTTP %d を返しました", res.StatusCode)
+		}
+		raw, err := hub.ReadBounded(res.Body, 256<<10)
+		if err != nil {
+			return err
+		}
+		var value any
+		if len(raw) > 0 && json.Unmarshal(raw, &value) != nil {
+			value = string(raw)
+		}
+		return ok(w, hub.Object{"status": res.StatusCode, "data": value})
+	}))
 	r.With(admin).Get("/webhooks", handle(func(w http.ResponseWriter, r *http.Request) error {
 		v, e := s.store.Webhooks(r.Context())
 		if v == nil && e == nil {

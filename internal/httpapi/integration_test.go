@@ -408,7 +408,7 @@ func TestWorkspaceIntegration(t *testing.T) {
 		if err != nil || !bytes.Contains(raw, []byte("mcp-allowed")) || bytes.Contains(raw, []byte("mcp-hidden")) || !bytes.Contains(raw, []byte(`"total":1`)) {
 			t.Fatalf("unexpected scoped response: %s, %v", raw, err)
 		}
-		for _, args := range []hub.Object{{"collection": "mcp-hidden"}, {"collection": "mcp-allowed", "limit": 2}} {
+		for _, args := range []hub.Object{{"collection": "mcp-allowed", "joins": []hub.Join{{Collection: "mcp-hidden", Foreign: "$id", Local: "ref", As: "secret"}}}, {"collection": "mcp-hidden"}, {"collection": "mcp-allowed", "limit": 2}} {
 			result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "hub_query_records", Arguments: args})
 			if err != nil || !result.IsError {
 				t.Fatalf("expected tool error: %v, %v", result, err)
@@ -432,5 +432,43 @@ func TestWorkspaceIntegration(t *testing.T) {
 		}
 		must("DELETE", "/mcp/tokens/"+issued.ID, nil, 204, nil)
 		mcpPost("", issued.Token, 401)
+	})
+	t.Run("designer", func(t *testing.T) {
+		obj := func(s string) hub.Object {
+			var v hub.Object
+			if err := json.Unmarshal([]byte(s), &v); err != nil {
+				t.Fatal(err)
+			}
+			return v
+		}
+		must("POST", "/collections", obj(`{"slug":"parent","name":"Parent","schema":{"type":"object","properties":{"name":{"type":"string"}}}}`), 201, nil)
+		must("POST", "/collections", obj(`{"slug":"child","name":"Child","relations":[{"field":"ref","collection":"parent","one":true,"onUpdate":{"copy":"name"},"onDelete":"cascade"}],"schema":{"type":"object","properties":{"ref":{"type":"string"},"copy":{"type":"string"},"amount":{"type":"number","x-validate":"row.amount > 0"},"total":{"type":"number","x-formula":"row.amount * 2"}}}}`), 201, nil)
+		batch := obj(`{"changes":[{"collection":"parent","id":"p","action":"create","data":{"name":"Tokyo"}},{"collection":"child","id":"c","action":"create","data":{"ref":"p","amount":3,"at":"2027-01-01T16:00:00Z"}}]}`)
+		request("POST", "/transaction", batch, 403, nil, viewer.Token)
+		must("POST", "/transaction", batch, 200, nil)
+		must("POST", "/collections/child/records", obj(`{"id":"dup","data":{"ref":"p","amount":1}}`), 409, nil)
+		must("POST", "/transaction", obj(`{"changes":[{"collection":"parent","id":"rollback","action":"create","data":{}},{"collection":"child","action":"create","data":{"amount":0}}]}`), 400, nil)
+		must("GET", "/collections/parent/records/rollback", nil, 404, nil)
+		must("PUT", "/collections/parent/records/p", obj(`{"data":{"name":"New"}}`), 200, nil)
+		var qr hub.QueryResult
+		must("POST", "/query", obj(`{"collection":"child","joins":[{"collection":"parent","local":"ref","foreign":"$id","as":"customer"}],"columns":[{"as":"city","expr":"row.customer.name.toUpperCase()"}],"params":{"min":4},"where":"row.total > params.min && row.city === 'NEW'","filters":[{"field":"at","op":"dateRange","value":{"preset":"day","day":"2027-01-02","timezone":"Asia/Tokyo"}}]}`), 200, &qr)
+		if len(qr.Records) != 1 || qr.Records[0].Data["copy"] != "New" {
+			t.Fatalf("join: %+v", qr)
+		}
+		must("POST", "/query", obj(`{"collection":"child","groupBy":["ref"],"pivot":"copy","metrics":[{"field":"total","op":"sum","as":"v"}]}`), 200, &qr)
+		if len(qr.Groups) != 1 || len(qr.Groups[0]) != 2 {
+			t.Fatalf("pivot: %+v", qr)
+		}
+		must("PUT", "/queries/bump", obj(`{"name":"Bump","slug":"bump","query":{"collection":"child","mutation":{"action":"update","values":[{"as":"amount","expr":"row.amount + params.increase"}]}}}`), 204, nil)
+		request("POST", "/queries/bump/apply", obj(`{"action":"update"}`), 403, nil, viewer.Token)
+		must("POST", "/queries/bump/apply", obj(`{"action":"update","params":{"increase":1},"preview":{"query":{"collection":"child","mutation":{"action":"update","values":[{"as":"amount","expr":"row.amount + params.increase"}]}},"revisions":{"c":1}}}`), 409, nil)
+		must("POST", "/queries/bump/apply", obj(`{"action":"update","params":{"increase":1}}`), 200, nil)
+		var child hub.Record
+		must("GET", "/collections/child/records/c", nil, 200, &child)
+		if child.Data["total"] != float64(8) {
+			t.Fatalf("formula: %v", child)
+		}
+		must("DELETE", "/collections/parent/records/p", nil, 204, nil)
+		must("GET", "/collections/child/records/c", nil, 404, nil)
 	})
 }

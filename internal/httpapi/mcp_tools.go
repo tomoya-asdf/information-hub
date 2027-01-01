@@ -55,7 +55,7 @@ func (a mcpAccess) check(collections ...string) error {
 func (a mcpAccess) actor() string { return "mcp:" + a.ID }
 
 func (s *server) mcpQuery(ctx context.Context, access mcpAccess, query hub.Query) (any, error) {
-	if err := access.check(query.Collection); err != nil {
+	if err := access.check(query.Sources()...); err != nil {
 		return nil, err
 	}
 	limit, offset, err := (MCPPage{Limit: query.Limit, Offset: query.Offset}).limits(access)
@@ -168,20 +168,37 @@ func (s *server) registerMCPTools() {
 			if err != nil {
 				return nil, err
 			}
-			return pageItems(slices.DeleteFunc(items, func(q hub.SavedQuery) bool { return !access.allows(q.Query.Collection) }), in, access)
+			return pageItems(slices.DeleteFunc(items, func(q hub.SavedQuery) bool { return access.check(q.Query.Sources()...) != nil }), in, access)
 		})
 	registerMCP(s, mcpTool{"hub_run_saved_query", "Run a saved query by slug. Override pagination with limit and offset.", "read"},
 		func(ctx context.Context, access mcpAccess, in struct {
 			MCPSlug
 			MCPPage
+			Params hub.Object `json:"params,omitempty"`
 		}) (any, error) {
 			query, err := s.store.SavedQuery(ctx, in.Slug)
 			if err != nil {
 				return nil, err
 			}
+			if in.Params != nil {
+				query.Query.Params = in.Params
+			}
 			query.Query.Limit, query.Query.Offset = in.Limit, in.Offset
 			return s.mcpQuery(ctx, access, query.Query)
 		})
+	for _, action := range []string{"create", "update", "delete"} {
+		registerMCP(s, mcpTool{"hub_apply_" + action + "_query", "Explicitly execute a saved " + action + " query. Confirm its definition and affected rows first.", action}, func(ctx context.Context, access mcpAccess, in struct {
+			MCPSlug
+			Params hub.Object `json:"params,omitempty"`
+		}) (any, error) {
+			allowed := access.Collections
+			if slices.Contains(allowed, "*") {
+				allowed = nil
+			}
+			rows, err := s.store.ApplyQuery(ctx, access.actor(), in.Slug, hub.ApplyOptions{Params: in.Params, Action: action, MaxItems: access.MaxItems}, allowed)
+			return hub.Object{"affected": len(rows)}, err
+		})
+	}
 	registerMCP(s, mcpTool{"hub_list_dashboards", "List dashboard slugs and names. This tool requires access to all collections because dashboards may combine multiple sources.", "read"},
 		func(ctx context.Context, access mcpAccess, in MCPPage) (any, error) {
 			if err := access.dashboard(); err != nil {

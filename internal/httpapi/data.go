@@ -72,6 +72,24 @@ func (s *server) dataRoutes(r chi.Router) {
 			return empty(w, err)
 		}))
 	})
+	r.Post("/evaluate", body(func(w http.ResponseWriter, r *http.Request, in hub.Evaluation) error {
+		out, err := hub.Evaluate(r.Context(), in)
+		return respond(w, out, err)
+	}))
+	r.Post("/collections/{collection}/calculate", body(func(w http.ResponseWriter, r *http.Request, in hub.RecordInput) error {
+		c, err := s.store.Collection(r.Context(), param(r, "collection"))
+		if err != nil {
+			return err
+		}
+		out, err := hub.Calculate(r.Context(), c.Schema, in.Data, false)
+		return respond(w, out, err)
+	}))
+	r.With(edit).Post("/transaction", body(func(w http.ResponseWriter, r *http.Request, in struct {
+		Changes []hub.Change `json:"changes"`
+	}) error {
+		out, err := s.store.Transaction(r.Context(), user(r).Email, in.Changes)
+		return respond(w, out, err)
+	}))
 	r.Post("/query", body(func(w http.ResponseWriter, r *http.Request, in hub.Query) error {
 		v, e := s.store.Query(r.Context(), in)
 		return respond(w, v, e)
@@ -129,7 +147,9 @@ func (s *server) resourceRoutes(r chi.Router) {
 	edit, admin := role(false), role(true)
 	r.With(edit).Put("/order/{kind}", body(func(w http.ResponseWriter, r *http.Request, in struct {
 		Slugs []string `json:"slugs"`
-	}) error { return empty(w, s.store.Reorder(r.Context(), user(r).Email, param(r, "kind"), in.Slugs)) }))
+	}) error {
+		return empty(w, s.store.Reorder(r.Context(), user(r).Email, param(r, "kind"), in.Slugs))
+	}))
 	r.Get("/pages", handle(func(w http.ResponseWriter, r *http.Request) error {
 		v, e := s.store.Pages(r.Context())
 		if v == nil && e == nil {
@@ -146,10 +166,28 @@ func (s *server) resourceRoutes(r chi.Router) {
 		}
 		return respond(w, v, e)
 	}))
+	r.With(edit).Post("/queries/{slug}/apply", body(func(w http.ResponseWriter, r *http.Request, in hub.ApplyOptions) error {
+		if in.Action == "" {
+			return hub.Invalid("操作の種類が必要です")
+		}
+		out, err := s.store.ApplyQuery(r.Context(), user(r).Email, param(r, "slug"), in, nil)
+		return respond(w, out, err)
+	}))
 	r.Post("/queries/{slug}/run", handle(func(w http.ResponseWriter, r *http.Request) error {
 		q, e := s.store.SavedQuery(r.Context(), param(r, "slug"))
 		if e != nil {
 			return e
+		}
+		if r.ContentLength != 0 {
+			var in struct {
+				Params hub.Object `json:"params"`
+			}
+			if err := decode(w, r, &in); err != nil {
+				return err
+			}
+			if in.Params != nil {
+				q.Query.Params = in.Params
+			}
 		}
 		v, e := s.store.Query(r.Context(), q.Query)
 		return respond(w, v, e)

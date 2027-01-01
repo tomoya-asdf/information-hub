@@ -15,6 +15,9 @@ func (localSchemas) Load(string) (any, error) {
 }
 
 func compile(d Definition) (*jsonschema.Schema, error) {
+	if _, err := schemaPlan(d.Schema); err != nil {
+		return nil, err
+	}
 	if d.Schema["type"] != "object" {
 		return nil, Invalid("スキーマの type は object にしてください")
 	}
@@ -42,6 +45,14 @@ func compile(d Definition) (*jsonschema.Schema, error) {
 		}
 		if rel.Many && property["type"] != "array" || !rel.Many && property["type"] != "string" {
 			return nil, Invalid("関連フィールド %q の型は string、複数参照では array にしてください", rel.Field)
+		}
+		if rel.One && rel.Many || rel.OnDelete != "" && rel.OnDelete != "restrict" && rel.OnDelete != "cascade" && rel.OnDelete != "unlink" || rel.Many && len(rel.OnUpdate) > 0 {
+			return nil, Invalid("関連の種類と連鎖設定を確認してください")
+		}
+		for dest, src := range rel.OnUpdate {
+			if dest == rel.Field || properties[dest] == nil || src == "" {
+				return nil, Invalid("連鎖更新の項目を確認してください")
+			}
 		}
 		relations[rel.Field] = true
 	}

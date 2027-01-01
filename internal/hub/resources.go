@@ -25,6 +25,7 @@ type Widget struct {
 	Options    Object `json:"options,omitempty"`
 }
 type Page struct {
+	Designer    Object   `json:"designer,omitempty"`
 	Slug        string   `json:"slug"`
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
@@ -168,12 +169,25 @@ func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) 
 		if v.Widgets == nil {
 			v.Widgets = []Widget{}
 		}
+		if source, _ := v.Designer["collection"].(string); source != "" {
+			if err := requireCollection(ctx, tx, source); err != nil {
+				return err
+			}
+		}
+		if err := validatePage(v); err != nil {
+			return err
+		}
 		ids := map[string]bool{}
 		for _, w := range v.Widgets {
-			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown", "form", "counter", "activity", "combo", "list", "date"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
+			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown", "form", "counter", "activity", "combo", "list", "date", "text", "number", "checkbox", "button", "subform", "formula"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
 				return Invalid("ウィジェットの種類、配置、または識別子が無効です")
 			}
 			ids[w.ID] = true
+			if lookup, _ := w.Options["lookup"].(string); lookup != "" {
+				if err := requireCollection(ctx, tx, lookup); err != nil {
+					return err
+				}
+			}
 			if source, ok := w.Options["bmiCollection"].(string); ok && source != "" {
 				if err := requireCollection(ctx, tx, source); err != nil {
 					return err
@@ -264,10 +278,31 @@ func validateTemplate(b Bundle, automation string) error {
 		if err := q.Query.Validate(); err != nil {
 			return err
 		}
+		for _, src := range q.Query.Sources() {
+			if !collections[src] {
+				return Invalid("クエリの参照先を含めてください")
+			}
+		}
 		queries[q.Slug] = true
 	}
 	for _, page := range b.Pages {
+		if err := validatePage(page); err != nil {
+			return err
+		}
+		if source, _ := page.Designer["collection"].(string); source != "" && !collections[source] {
+			return Invalid("フォームの入力先を含めてください")
+		}
 		for _, w := range page.Widgets {
+			if source, _ := w.Options["lookup"].(string); source != "" && !collections[source] {
+				return Invalid("参照先を含めてください")
+			}
+			if w.Query != nil {
+				for _, src := range w.Query.Sources() {
+					if !collections[src] {
+						return Invalid("クエリの参照先を含めてください")
+					}
+				}
+			}
 			source, _ := w.Options["bmiCollection"].(string)
 			if source != "" && !collections[source] || w.Collection != "" && !collections[w.Collection] || w.Query != nil && !collections[w.Query.Collection] || w.SavedQuery != "" && !queries[w.SavedQuery] {
 				return Invalid("ウィジェットに必要なコレクションと保存済みクエリを含めてください")
@@ -291,7 +326,12 @@ func checkQuery(ctx context.Context, db resourceReader, q Query) error {
 	if err := q.Validate(); err != nil {
 		return err
 	}
-	return requireCollection(ctx, db, q.Collection)
+	for _, slug := range q.Sources() {
+		if err := requireCollection(ctx, db, slug); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) DeleteResource(ctx context.Context, actor, kind, slug string) error {

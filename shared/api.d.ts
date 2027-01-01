@@ -276,6 +276,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["evaluate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collection}/calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["calculateFields"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["runTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/queries/{slug}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/actions/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["externalRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/query": {
         parameters: {
             query?: never;
@@ -882,6 +962,13 @@ export interface components {
             token?: string;
         };
         Relation: {
+            one?: boolean;
+            label?: string;
+            /** @enum {string} */
+            onDelete?: "restrict" | "cascade" | "unlink";
+            onUpdate?: {
+                [key: string]: string;
+            };
             field: string;
             collection: string;
             many?: boolean;
@@ -934,7 +1021,7 @@ export interface components {
             field: string;
             /** @enum {string} */
             op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "contains" | "exists" | "in" | "dateRange";
-            /** @description For dateRange, use an object with preset (today, yesterday, last7days) and timezone (IANA name, e.g. Asia/Tokyo). Matches RFC3339 timestamps in a half-open calendar interval; last7days includes today. */
+            /** @description For dateRange, use an object with preset (today, yesterday, last7days, or day with day set to YYYY-MM-DD) and timezone (IANA name, e.g. Asia/Tokyo). Matches RFC3339 timestamps in a half-open calendar interval; last7days includes today. */
             value?: unknown;
         };
         Sort: {
@@ -947,7 +1034,35 @@ export interface components {
             field?: string;
             as: string;
         };
+        Formula: {
+            as: string;
+            expr: string;
+        };
+        Join: {
+            collection: string;
+            local: string;
+            foreign: string;
+            as: string;
+            /** @enum {string} */
+            kind?: "left" | "inner";
+            filters?: components["schemas"]["Filter"][];
+            groupBy?: string[];
+            metrics?: components["schemas"]["Metric"][];
+        };
         Query: {
+            joins?: components["schemas"]["Join"][];
+            columns?: components["schemas"]["Formula"][];
+            where?: string;
+            params?: {
+                [key: string]: unknown;
+            };
+            pivot?: string;
+            mutation?: {
+                /** @enum {string} */
+                action: "create" | "update" | "delete";
+                target?: string;
+                values?: components["schemas"]["Formula"][];
+            };
             collection: string;
             text?: string;
             filters?: components["schemas"]["Filter"][];
@@ -972,7 +1087,7 @@ export interface components {
         Widget: {
             id: string;
             /** @enum {string} */
-            type: "table" | "chart" | "map" | "timeline" | "stat" | "markdown" | "form" | "counter" | "activity" | "combo" | "list" | "date";
+            type: "table" | "chart" | "map" | "timeline" | "stat" | "markdown" | "form" | "counter" | "activity" | "combo" | "list" | "date" | "text" | "number" | "checkbox" | "button" | "subform" | "formula";
             title: string;
             x: number;
             y: number;
@@ -989,6 +1104,9 @@ export interface components {
             slug: string;
             name: string;
             description?: string;
+            designer?: {
+                [key: string]: unknown;
+            };
             widgets: components["schemas"]["Widget"][];
         };
         Template: {
@@ -1630,6 +1748,175 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    evaluate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    context?: {
+                        [key: string]: unknown;
+                    };
+                    expressions?: {
+                        [key: string]: string;
+                    };
+                    script?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        values: {
+                            [key: string]: unknown;
+                        };
+                        commands?: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    calculateFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collection: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    runTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    changes: (components["schemas"]["Operation"] & {
+                        collection: string;
+                    })[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Record"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    applyQuery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    params?: {
+                        [key: string]: unknown;
+                    };
+                    /** @enum {string} */
+                    action: "create" | "update" | "delete";
+                    preview?: {
+                        query: components["schemas"]["Query"];
+                        revisions: {
+                            [key: string]: number;
+                        };
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Record"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    externalRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    url: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     runQuery: {
         parameters: {
             query?: never;
@@ -1917,7 +2204,15 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    params?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
         responses: {
             /** @description Success */
             200: {

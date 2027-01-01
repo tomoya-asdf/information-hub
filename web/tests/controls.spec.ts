@@ -18,6 +18,10 @@ test('dashboard selections filter before aggregation and BMI uses the latest hei
   await page.route('**/api/v1/**', async route => {
     const path = new URL(route.request().url()).pathname.split('/').pop()!;
     if (path === 'events') return route.fulfill({ status: 204 });
+    if (path === 'evaluate') {
+      const {context}=route.request().postDataJSON();
+      return route.fulfill({ json:{values:{expression:context.row?.kg && context.lookup?.height ? 'BMI 22.2':'BMI —'}} });
+    }
     if (path !== 'query') return route.fulfill({ json: routes[path] });
     const q = route.request().postDataJSON();
     requests.set(q.collection, q);

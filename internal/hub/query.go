@@ -26,14 +26,20 @@ type Metric struct {
 	As    string `json:"as"`
 }
 type Query struct {
-	Collection string   `json:"collection,omitempty"`
-	Text       string   `json:"text,omitempty"`
-	Filters    []Filter `json:"filters,omitempty"`
-	Sort       []Sort   `json:"sort,omitempty"`
-	GroupBy    []string `json:"groupBy,omitempty"`
-	Metrics    []Metric `json:"metrics,omitempty"`
-	Limit      int      `json:"limit,omitempty"`
-	Offset     int      `json:"offset,omitempty"`
+	Joins      []Join    `json:"joins,omitempty"`
+	Columns    []Formula `json:"columns,omitempty"`
+	Where      string    `json:"where,omitempty"`
+	Params     Object    `json:"params,omitempty"`
+	Pivot      string    `json:"pivot,omitempty"`
+	Mutation   *Mutation `json:"mutation,omitempty"`
+	Collection string    `json:"collection,omitempty"`
+	Text       string    `json:"text,omitempty"`
+	Filters    []Filter  `json:"filters,omitempty"`
+	Sort       []Sort    `json:"sort,omitempty"`
+	GroupBy    []string  `json:"groupBy,omitempty"`
+	Metrics    []Metric  `json:"metrics,omitempty"`
+	Limit      int       `json:"limit,omitempty"`
+	Offset     int       `json:"offset,omitempty"`
 }
 type QueryResult struct {
 	Records []Record `json:"records"`
@@ -42,6 +48,9 @@ type QueryResult struct {
 }
 
 func (q Query) Validate() error {
+	if err := q.validateExtensions(); err != nil {
+		return err
+	}
 	if !ValidSlug(q.Collection) || q.Limit < 0 || q.Limit > 500 || q.Offset < 0 || len(q.Text) > 500 || len(q.Filters) > 30 || len(q.Sort) > 10 || len(q.GroupBy) > 5 || len(q.Metrics) > 10 {
 		return Invalid("クエリのコレクション、ページ範囲、または条件数が無効です")
 	}
@@ -85,29 +94,19 @@ func (q Query) Validate() error {
 }
 
 func (s *Store) Query(ctx context.Context, q Query) (QueryResult, error) {
-	if err := q.Validate(); err != nil {
-		return QueryResult{}, err
-	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return QueryResult{}, err
 	}
 	defer tx.Rollback(ctx)
-	var exists bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM collections WHERE slug=$1)`, q.Collection).Scan(&exists); err != nil {
-		return QueryResult{}, err
-	}
-	if !exists {
-		return QueryResult{}, Missing("コレクションが見つかりません")
-	}
-	all, err := readRecords(ctx, tx, q.Collection)
+	result, err := queryTx(ctx, tx, q)
 	if err != nil {
 		return QueryResult{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return QueryResult{}, err
 	}
-	return runQuery(q, all), nil
+	return result, nil
 }
 
 func (s *Store) Search(ctx context.Context, text string, limit, offset int) (QueryResult, error) {
@@ -281,7 +280,7 @@ func matchesFilter(value any, f Filter) bool {
 func numeric(v any) (*big.Rat, bool) {
 	switch n := v.(type) {
 	case json.Number:
-		if len(n) > 1000 {
+		if len(n) > 1000 || strings.ContainsAny(string(n), "eE") && !reasonableExponent(string(n)) {
 			return nil, false
 		}
 		return new(big.Rat).SetString(string(n))

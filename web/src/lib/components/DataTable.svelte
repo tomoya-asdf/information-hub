@@ -1,16 +1,16 @@
 <script lang="ts">
   import { createTable, getCoreRowModel, getSortedRowModel, type ColumnDef, type SortingState } from '@tanstack/table-core';
   import { ArrowDown, ArrowUp, ChevronsUpDown, Table2 } from '$lib/icons';
-  import { display, type RecordItem } from '$lib/api';
+  import { display, type Collection, type RecordItem } from '$lib/api';
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import Button from './ui/button/button.svelte';
   import RecordDetails from './RecordDetails.svelte';
 
   type TableRow = Record<string, unknown>;
-  let { rows, columns, rowActions, getRecord, emptyText = 'レコードがありません' }: {
-    rows: TableRow[]; columns: { id: string; label: string }[];
-    rowActions?: Snippet<[TableRow]>; getRecord?: (row: TableRow) => RecordItem | undefined;
+  let { collections, rows, columns, onSelect, rowActions, getRecord, emptyText = 'レコードがありません' }: {
+    collections?: Collection[]; rows: TableRow[]; columns: { id: string; label: string }[];
+    onSelect?: (item: RecordItem) => void; rowActions?: Snippet<[TableRow]>; getRecord?: (row: TableRow) => RecordItem | undefined;
     emptyText?: string;
   } = $props();
   let sorting = $state<SortingState>([]);
@@ -19,7 +19,7 @@
   const minWidth = 72;
   const defaultWidth = 150;
   const actionsWidth = 166;
-  const detailsWidth = 72;
+  const detailsWidth = $derived(onSelect?140:72);
   const tableWidth = $derived(widths.size
     ? columns.reduce((total, { id }) => total + (widths.get(id) ?? defaultWidth), detailsWidth + (rowActions ? actionsWidth : 0))
     : undefined);
@@ -109,7 +109,7 @@
         {#each row.getVisibleCells() as cell (cell.id)}
           <td title={display(cell.getValue())}>{display(cell.getValue())}</td>
         {/each}
-        <td class="details-column"><Button variant="outline" size="sm" class="details-button" onclick={(event) => openDetails(row.original, event.currentTarget)}>詳細</Button></td>
+        <td class="details-column">{#if onSelect && getRecord?.(row.original)}<Button variant="ghost" size="sm" onclick={()=>onSelect?.(getRecord!(row.original)!)}>選択</Button>{/if}<Button variant="outline" size="sm" class="details-button" onclick={(event) => openDetails(row.original, event.currentTarget)}>詳細</Button></td>
       </tr>{/each}</tbody>
     </table>
   </div>
@@ -117,5 +117,5 @@
 
 {#if details}
   {@const item = details.record}
-  <RecordDetails data={item?.data ?? details.row} recordID={item?.id} close={() => details = undefined} />
+  <RecordDetails {collections} collection={item?.collection} data={item?.data ?? details.row} recordID={item?.id} close={() => details = undefined} />
 {/if}

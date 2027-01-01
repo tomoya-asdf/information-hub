@@ -50,9 +50,13 @@ func PublicError(err error) *Error {
 type Object = map[string]any
 
 type Relation struct {
-	Field      string `json:"field"`
-	Collection string `json:"collection"`
-	Many       bool   `json:"many,omitempty"`
+	Field      string            `json:"field"`
+	Collection string            `json:"collection"`
+	One        bool              `json:"one,omitempty"`
+	Label      string            `json:"label,omitempty"`
+	OnDelete   string            `json:"onDelete,omitempty"`
+	OnUpdate   map[string]string `json:"onUpdate,omitempty"`
+	Many       bool              `json:"many,omitempty"`
 }
 
 type Definition struct {

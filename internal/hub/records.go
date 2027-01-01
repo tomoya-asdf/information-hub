@@ -2,8 +2,6 @@ package hub
 
 import (
 	"context"
-	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -55,39 +53,11 @@ func (s *Store) batch(ctx context.Context, actor, slug string, collections []str
 	if len(ops) == 0 || len(ops) > 500 {
 		return nil, Invalid("一括操作は 1〜500 件を指定してください")
 	}
-	result := make([]Record, 0, len(ops))
-	err := s.Mutate(ctx, func(tx pgx.Tx) error {
-		c, err := scanCollection(tx.QueryRow(ctx, selectCollection+` WHERE c.slug=$1`, slug))
-		if err != nil {
-			return err
-		}
-		if collections != nil {
-			for _, relation := range c.Relations {
-				if !slices.Contains(collections, relation.Collection) {
-					return &Error{403, "Collection access denied for record relations"}
-				}
-			}
-		}
-		schema, err := compile(c.Definition)
-		if err != nil {
-			return err
-		}
-		for i, op := range ops {
-			record, kind, err := writeRecord(ctx, tx, c, schema, op)
-			if err != nil {
-				return &Error{PublicError(err).Status, fmt.Sprintf("操作 %d: %s", i+1, PublicError(err).Message)}
-			}
-			result = append(result, record)
-			if err = publish(ctx, tx, kind, slug, record.ID); err != nil {
-				return err
-			}
-			if err = audit(ctx, tx, actor, kind, slug+"/"+record.ID); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return result, err
+	changes := make([]Change, len(ops))
+	for i, op := range ops {
+		changes[i] = Change{slug, op}
+	}
+	return s.changes(ctx, actor, changes, collections)
 }
 
 func writeRecord(ctx context.Context, tx pgx.Tx, c Collection, schema *jsonschema.Schema, op Operation) (Record, string, error) {
@@ -108,6 +78,9 @@ func writeRecord(ctx context.Context, tx pgx.Tx, c Collection, schema *jsonschem
 	}
 	if op.Action != "create" && op.Action != "update" && op.Action != "upsert" {
 		return record, "", Invalid("無効なレコード操作です")
+	}
+	if _, err := Calculate(ctx, c.Schema, op.Data, true); err != nil {
+		return record, "", err
 	}
 	if err := validateRecord(schema, op.Data); err != nil {
 		return record, "", err
@@ -216,6 +189,15 @@ func syncRelations(ctx context.Context, tx pgx.Tx, record Record, relations []Re
 		ids, err := relationIDs(rel, record.Data)
 		if err != nil {
 			return err
+		}
+		if rel.One && len(ids) > 0 {
+			var used bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM record_relations WHERE source_collection=$1 AND field=$2 AND target_collection=$3 AND target_id=$4 AND source_id<>$5)", record.Collection, rel.Field, rel.Collection, ids[0], record.ID).Scan(&used); err != nil {
+				return err
+			}
+			if used {
+				return Conflict("1対1の参照先が重複しています: " + rel.Field)
+			}
 		}
 		if len(ids) == 0 {
 			continue

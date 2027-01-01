@@ -78,9 +78,33 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
   await dialog.getByLabel('表示オプション JSON').fill(JSON.stringify({ markdown: '## 記録を確認できました' }));
   await dialog.getByRole('button', { name: '適用' }).click();
   await page.getByRole('button', { name: '配置を保存' }).click();
+  await expect(page.getByText('ダッシュボードを保存しました')).toBeVisible();
   await expect(page.getByRole('heading', { name: '記録を確認できました' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: '記録を確認できました' })).toBeVisible();
+
+  // Exercise the actual JS evaluator and reactive controls against the disposable API.
+  const board = 'controls-' + key;
+  const saved = await page.request.put('/api/v1/pages/' + board, {
+    headers: { Origin: new URL(page.url()).origin },
+    data: {
+      name: '入力と計算', slug: board,
+      designer: { actions: { bump: { script: 'const n = widgets.qty ?? 0; hub.setWidget({name:"qty", value:n + 1});' } } },
+      widgets: [
+        { id:'qty', title:'個数', type:'number', x:0, y:0, w:4, h:3 },
+        { id:'total', title:'合計', type:'formula', x:4, y:0, w:4, h:3, options:{expression:'(widgets.qty ?? 0) * 2'} },
+        { id:'bump', title:'増やす', type:'button', x:8, y:0, w:4, h:3, options:{onClick:'bump'} },
+      ],
+    },
+  });
+  expect(saved.ok()).toBe(true);
+  await page.goto('/#dashboards/' + board);
+  await page.reload();
+  await page.getByLabel('個数').fill('3');
+  const total = page.locator('.widget-stat strong');
+  await expect(total).toHaveText('6');
+  await page.getByRole('button', { name:'増やす' }).click();
+  await expect(total).toHaveText('8');
 
   await page.getByRole('navigation', { name: 'メインメニュー' }).getByRole('link', { name: 'テンプレート' }).click();
   await page.getByRole('button', { name: /OwnTracks 位置情報/ }).click();

@@ -1,6 +1,6 @@
 # MCP Server
 
-Information Hub 0.2.0 では、同じアプリに Streamable HTTP の `/mcp` を追加します。公式 Go SDK v1.8.0 を使用し、`2026-07-28` の stateless discovery と従来の MCP 初期化に対応する構成です。REST で使っているコレクション、レコード、クエリ、ダッシュボードの Store を共有します。 [Go SDK の互換性](https://github.com/modelcontextprotocol/go-sdk#version-compatibility)
+Information Hub は Streamable HTTP の `/mcp` を提供します。公式 Go SDK v1.8.0 を使用し、`2026-07-28` の stateless discovery と従来の MCP 初期化に対応する構成です。REST で使っているコレクション、レコード、クエリ、ダッシュボードの Store を共有します。 [Go SDK の互換性](https://github.com/modelcontextprotocol/go-sdk#version-compatibility)
 
 ## 設定と接続
 
@@ -44,11 +44,14 @@ bearer_token_env_var = "INFORMATION_HUB_MCP_TOKEN"
 | `hub_update_record` | update | `collection`、`id`、`revision`、置換後の `data` |
 | `hub_delete_record` | delete | `collection`、`id`、`revision`。初期設定で無効 |
 | `hub_list_saved_queries` | read | 許可範囲内の保存済み定義 |
-| `hub_run_saved_query` | read | `slug`、`limit`、`offset`。実行時にも対象コレクションの権限を確認 |
+| `hub_run_saved_query` | read | `slug`、`params`、`limit`、`offset`。結合先・追加先を含む権限を確認 |
+| `hub_apply_create_query` / `hub_apply_update_query` / `hub_apply_delete_query` | create / update / delete | `slug` と任意の `params`。該当する操作クエリの実行件数を返す |
 | `hub_list_dashboards` / `hub_get_dashboard` | read | ダッシュボード一覧、または `slug` を指定して既存 JSON 定義 |
 | `hub_get_dashboard_widget_data` | read | `slug`、`widgetId`、`limit`、`offset`。単一ウィジェットのクエリ結果 |
 | `hub_create_dashboard` | create | 既存形式のページ JSON。新規 slug を指定 |
 | `hub_update_dashboard` | update | `observed` に取得済み JSON、`definition` に新定義。元定義と一致した場合に保存 |
+
+操作クエリは対応するツールを個別に許可した場合に実行できます。保存された取得上限が MCP の上限を超える場合や、連鎖による別レコードへの書き込みが必要な場合は拒否します。実行前に定義と対象行を確認してください。
 
 レスポンスの `structuredContent.data` に結果が入ります。一覧の `nextOffset` を次の `offset` に指定し、`null` で完了です。集計の `total` は元の一致レコード数です。グループ数がページサイズと同じなら終端確認の空ページが返る場合があります。クエリ形式は [OpenAPI](../api/openapi.yaml) を参照してください。
 

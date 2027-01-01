@@ -10,7 +10,7 @@ export type Source = z.infer<typeof source>;
 export type Field = {
   title?: string; type?: string; format?: string; enum?: unknown[]; default?: unknown;
   'x-default'?: string; 'x-order'?: number; 'x-keep'?: boolean;
-  'x-sources'?: Source[];
+  'x-sources'?: Source[]; 'x-formula'?: string; 'x-validate'?: string;
   'x-calc'?: { op: 'add' | 'subtract' | 'multiply' | 'divide'; left: string; right: string; decimals?: number };
 };
 export type Fields = Record<string, Field>;
@@ -64,7 +64,7 @@ export function calculate(fields: Fields, input: Values): Values {
 export function fill(fields: Fields, values: Values, key: string, source: Source, row: Values) {
   const result = { ...values, [key]: row[source.field] };
   for (const [target, origin] of Object.entries(source.copy)) {
-    if (!Object.hasOwn(fields,target) || target === '__proto__' || target === key || fields[target]?.['x-calc']) continue;
+    if (!Object.hasOwn(fields,target) || target === '__proto__' || target === key || fields[target]?.['x-calc'] || fields[target]?.['x-formula']) continue;
     if (Object.hasOwn(row,origin)) result[target] = row[origin];
     else delete result[target];
   }

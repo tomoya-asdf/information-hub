@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Information Hub
-  version: 0.1.0
+  version: 0.3.0
   description: REST API for self-hosted collections, dashboards, and automation.
 servers:
   - url: /api/v1
@@ -185,6 +185,43 @@ paths:
       responses:
         '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Record"}}}}}
         'default': {"$ref":"#/components/responses/Error"}
+  /evaluate:
+    post:
+      operationId: evaluate
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"context":{"type":"object","additionalProperties":true},"expressions":{"type":"object","additionalProperties":{"type":"string"}},"script":{"type":"string"}},"required":[]}}}}
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"object","properties":{"values":{"type":"object","additionalProperties":true},"commands":{"type":"array","items":{"type":"object","additionalProperties":true}}},"required":["values"]}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /collections/{collection}/calculate:
+    post:
+      operationId: calculateFields
+      parameters: [{name: collection, in: path, required: true, schema: {type: string}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/RecordInput"}}}}
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"object","additionalProperties":true}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /transaction:
+    post:
+      operationId: runTransaction
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"changes":{"type":"array","items":{"allOf":[{"$ref":"#/components/schemas/Operation"},{"type":"object","properties":{"collection":{"type":"string"}},"required":["collection"]}]}}},"required":["changes"]}}}}
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Record"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /queries/{slug}/apply:
+    post:
+      operationId: applyQuery
+      parameters: [{name: slug, in: path, required: true, schema: {type: string}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"params":{"type":"object","additionalProperties":true},"action":{"type":"string","enum":["create","update","delete"]},"preview":{"type":"object","required":["query","revisions"],"properties":{"query":{"$ref":"#/components/schemas/Query"},"revisions":{"type":"object","additionalProperties":{"type":"integer"}}}}},"required":["action"]}}}}
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Record"}}}}}
+        'default': {"$ref":"#/components/responses/Error"}
+  /actions/request:
+    post:
+      operationId: externalRequest
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"url":{"type":"string"},"data":{"type":"object","additionalProperties":true}},"required":["url"]}}}}
+      responses:
+        '200': {"description":"Success","content":{"application/json":{"schema":{"type":"object","additionalProperties":true}}}}
+        'default': {"$ref":"#/components/responses/Error"}
   /query:
     post:
       operationId: "runQuery"
@@ -293,6 +330,7 @@ paths:
   /queries/{slug}/run:
     post:
       operationId: "runSavedQuery"
+      requestBody: {required: false, content: {application/json: {schema: {type: object, properties: {params: {type: object, additionalProperties: true}}}}}}
       summary: "Run a saved query"
       parameters: [{"name":"slug","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}}]
       responses:
@@ -602,6 +640,10 @@ components:
       type: "object"
       required: ["field","collection"]
       properties:
+        one: {type: boolean}
+        label: {type: string}
+        onDelete: {type: string, enum: [restrict, cascade, unlink]}
+        onUpdate: {type: object, additionalProperties: {type: string}}
         field: {"type":"string"}
         collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
         many: {"type":"boolean"}
@@ -654,7 +696,7 @@ components:
       properties:
         field: {"type":"string"}
         op: {"type":"string","enum":["eq","ne","gt","gte","lt","lte","contains","exists","in","dateRange"]}
-        value: {"description":"For dateRange, use an object with preset (today, yesterday, last7days) and timezone (IANA name, e.g. Asia/Tokyo). Matches RFC3339 timestamps in a half-open calendar interval; last7days includes today."}
+        value: {"description":"For dateRange, use an object with preset (today, yesterday, last7days, or day with day set to YYYY-MM-DD) and timezone (IANA name, e.g. Asia/Tokyo). Matches RFC3339 timestamps in a half-open calendar interval; last7days includes today."}
     Sort:
       type: "object"
       required: ["field"]
@@ -668,10 +710,18 @@ components:
         op: {"type":"string","enum":["count","sum","avg","min","max"]}
         field: {"type":"string"}
         as: {"type":"string"}
+    Formula: {"type":"object","properties":{"as":{"type":"string"},"expr":{"type":"string"}},"required":["as","expr"]}
+    Join: {"type":"object","properties":{"collection":{"type":"string"},"local":{"type":"string"},"foreign":{"type":"string"},"as":{"type":"string"},"kind":{"type":"string","enum":["left","inner"]},"filters":{"type":"array","items":{"$ref":"#/components/schemas/Filter"}},"groupBy":{"type":"array","items":{"type":"string"}},"metrics":{"type":"array","items":{"$ref":"#/components/schemas/Metric"}}},"required":["collection","local","foreign","as"]}
     Query:
       type: "object"
       required: ["collection"]
       properties:
+        joins: {type: array, items: {$ref: '#/components/schemas/Join'}}
+        columns: {type: array, items: {$ref: '#/components/schemas/Formula'}}
+        where: {type: string}
+        params: {type: object, additionalProperties: true}
+        pivot: {type: string}
+        mutation: {type: object, required: [action], properties: {action: {type: string, enum: [create, update, delete]}, target: {type: string}, values: {type: array, items: {$ref: '#/components/schemas/Formula'}}}}
         collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
         text: {"type":"string"}
         filters: {"type":"array","items":{"$ref":"#/components/schemas/Filter"}}
@@ -699,7 +749,7 @@ components:
       required: ["id","type","title","x","y","w","h"]
       properties:
         id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
-        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown","form","counter","activity","combo","list","date"]}
+        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown","form","counter","activity","combo","list","date","text","number","checkbox","button","subform","formula"]}
         title: {"type":"string"}
         x: {"type":"integer"}
         y: {"type":"integer"}
@@ -716,6 +766,7 @@ components:
         slug: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
         name: {"type":"string"}
         description: {"type":"string"}
+        designer: {type: object, additionalProperties: true}
         widgets: {"type":"array","items":{"$ref":"#/components/schemas/Widget"}}
     Template:
       type: "object"

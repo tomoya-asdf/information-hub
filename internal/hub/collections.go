@@ -134,6 +134,9 @@ func saveCollection(ctx context.Context, tx pgx.Tx, slug string, in CollectionIn
 			if e != nil {
 				return Collection{}, e
 			}
+			if _, e = tx.Exec(ctx, "DELETE FROM record_relations WHERE source_collection=$1", slug); e != nil {
+				return Collection{}, e
+			}
 			for _, record := range records {
 				if e = validateRecord(schema, record.Data); e != nil {
 					return Collection{}, Conflict("現行データが新しいスキーマに適合しません。レコード: " + record.ID + ". " + e.Error())
@@ -171,8 +174,9 @@ func (s *Store) DeleteCollection(ctx context.Context, actor, slug string) error 
 		var referenced bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM collections c JOIN schema_versions v ON (v.collection,v.version)=(c.slug,c.current_version)
 			WHERE c.slug<>$1 AND coalesce(v.definition->'relations','[]'::jsonb) @> jsonb_build_array(jsonb_build_object('collection',$1::text)))
-			OR EXISTS(SELECT FROM resources WHERE (kind='queries' AND definition->'query'->>'collection'=$1)
-			OR (kind='pages' AND EXISTS(SELECT FROM jsonb_array_elements(definition->'widgets') w WHERE w->>'collection'=$1 OR w->'query'->>'collection'=$1 OR w->'options'->>'bmiCollection'=$1)))
+			OR EXISTS(SELECT FROM resources WHERE (kind='queries' AND (definition->'query'->>'collection'=$1 OR definition->'query'->'mutation'->>'target'=$1 OR definition->'query'->'joins' @> jsonb_build_array(jsonb_build_object('collection',$1::text))))
+			OR (kind='pages' AND definition->'designer'->>'collection'=$1)
+			OR (kind='pages' AND EXISTS(SELECT FROM jsonb_array_elements(definition->'widgets') w WHERE w->>'collection'=$1 OR w->'query'->>'collection'=$1 OR w->'options'->>'bmiCollection'=$1 OR w->'options'->>'lookup'=$1 OR w->'query'->'joins' @> jsonb_build_array(jsonb_build_object('collection',$1::text)))))
 			OR EXISTS(SELECT FROM webhooks WHERE collection=$1)`, slug).Scan(&referenced); err != nil {
 			return err
 		}

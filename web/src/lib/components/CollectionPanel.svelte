@@ -5,12 +5,13 @@
   import DataTable from './DataTable.svelte';
   import Dialog from './Dialog.svelte';
   import JsonDialog from './JsonDialog.svelte';
+  import Relations from './Relations.svelte';
   import CollectionEditor from './CollectionEditor.svelte';
   import RecordEditor from './RecordEditor.svelte';
   import RecordDetails from './RecordDetails.svelte';
 
-  let { collection, edit, event, recordID, changed, notify }: {
-    collection: Collection; edit: boolean; event?: HubEvent; recordID?: string; changed: () => Promise<void>; notify: Notify;
+  let { collections, collection, edit, event, recordID, changed, notify }: {
+    collections: Collection[]; collection: Collection; edit: boolean; event?: HubEvent; recordID?: string; changed: () => Promise<void>; notify: Notify;
   } = $props();
   const limit = 50;
   let offset = $state(0);
@@ -87,7 +88,7 @@
 </script>
 
 <div class="page-heading"><div><p class="breadcrumb"><a href="#collections">コレクション</a><span>/</span>{collection.name}</p><h1>{collection.name}</h1><p>{collection.description || collection.slug}</p></div>
-  <div class="heading-actions"><Button variant="outline" onclick={history}><History size={16} />履歴</Button>{#if edit}<Button variant="outline" onclick={() => modal = 'schema'}><Code2 size={16} />スキーマ</Button><Button onclick={() => { record = undefined; modal = 'record'; }}><Plus size={16} />レコードを追加</Button>{/if}</div>
+  <div class="heading-actions"><Button variant="outline" onclick={()=>modal='relations'}>リレーション</Button><Button variant="outline" onclick={history}><History size={16} />履歴</Button>{#if edit}<Button variant="outline" onclick={() => modal = 'schema'}><Code2 size={16} />スキーマ</Button><Button onclick={() => { record = undefined; modal = 'record'; }}><Plus size={16} />レコードを追加</Button>{/if}</div>
 </div>
 <section class="panel">
   <div class="panel-header"><div><h2>レコード <span class="count-badge">{result.total}</span></h2><p>スキーマ v{collection.version} · {collection.slug}</p></div></div>
@@ -99,13 +100,15 @@
   </div>
   {#if error}<p class="error-box in-panel" role="alert">{error}</p>{/if}
   {#if loading && tableRows.length === 0}<div class="table-empty">読み込み中…</div>
-  {:else}<DataTable rows={tableRows} {columns} rowActions={edit && !query.metrics?.length ? actions : undefined}
+  {:else}<DataTable {collections} rows={tableRows} {columns} rowActions={edit && !query.metrics?.length ? actions : undefined}
     getRecord={query.metrics?.length ? undefined : (row) => recordsByID.get(String(row.$id))} />{/if}
   <div class="table-footer"><span>{query.metrics?.length ? `${result.total} レコードを集計` : `${result.total ? offset + 1 : 0}–${offset + result.records.length} / ${result.total} 件`}</span>
     <div class="inline"><Button variant="outline" size="icon" aria-label="前のページ" disabled={offset === 0} onclick={() => { offset -= limit; selected = []; }}><ChevronLeft size={16} /></Button>
       <Button variant="outline" size="icon" aria-label="次のページ" disabled={query.metrics?.length ? result.groups.length < limit : offset + limit >= result.total} onclick={() => { offset += limit; selected = []; }}><ChevronRight size={16} /></Button></div></div>
 </section>
 {#if edit}<div class="collection-delete"><Button variant="ghost" onclick={() => modal = 'delete-collection'}><Trash2 size={15} />コレクションを削除</Button></div>{/if}
+
+{#if modal==='relations'}<Relations {collections} {collection} {edit} close={()=>modal=''} saved={()=>refreshed('関連を保存しました')}/>{/if}
 
 {#snippet actions(row: Record<string, unknown>)}
   {@const item = recordsByID.get(String(row.$id))!}
@@ -118,7 +121,7 @@
 {#if modal === 'schema'}<CollectionEditor existing={collection} close={() => modal = ''} saved={() => refreshed('スキーマを保存しました')} />
 {:else if modal === 'copy' && record}<RecordEditor {collection} copy={record.data} close={closeRecord} saved={() => refreshed('レコードをコピーしました')} />
 {:else if modal === 'record'}<RecordEditor {collection} {record} close={closeRecord} saved={() => refreshed('レコードを保存しました')} />
-{:else if modal === 'view-record' && record}<RecordDetails data={record.data} recordID={record.id} close={closeRecord} />
+{:else if modal === 'view-record' && record}<RecordDetails {collections} collection={collection.slug} data={record.data} recordID={record.id} close={closeRecord} />
 {:else if modal === 'batch'}<JsonDialog title="レコードの一括操作" description="create、update、upsert、delete を 1 回で実行できます。" label="実行" initial={{ operations: [{ action: 'create', data: {} }] }} close={() => modal = ''} submit={async (raw) => { await api(`/collections/${collection.slug}/batch`, 'POST', parseObject(raw)); await refreshed('一括操作が完了しました'); }} />
 {:else if modal === 'deduplicate'}<Dialog title="重複レコードの整理" description="同じ値を持つレコードをまとめ、指定した条件で 1 件を残します。" close={() => modal = ''}>
   <form class="form-stack" onsubmit={(e) => { e.preventDefault(); void deduplicate(false); }}>
