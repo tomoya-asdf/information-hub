@@ -130,7 +130,7 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
 
   await page.setViewportSize({ width: 320, height: 700 });
   await page.getByRole('button', { name: 'メニューを開く' }).click();
-  const brand = page.getByRole('link', { name: 'Information Hub', exact: true });
+  const brand = page.getByRole('link', { name: /^Information Hub/ });
   await expect(brand).toBeInViewport();
   const fits = await brand.evaluate((link) => {
     const name = link.querySelector('.brand-name')!;

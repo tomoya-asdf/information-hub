@@ -60,3 +60,38 @@ test('drag handles save each resource list in the new order', async ({ page }) =
     await expect(handles.first()).toHaveAccessibleName('second の並び替え');
   }
 });
+
+test('admin can choose export sections and edit an existing token without issuing a new one', async ({ page }) => {
+  const routes: Record<string, unknown> = {
+    setup: { configured: true }, me: { email: 'test@example.com', role: 'admin' }, pages: [], queries: [], 'api-keys': [],
+    collections: ['first', 'second'].map(slug => ({ slug, name: slug, count: 0 })),
+    mcp: {
+      settings: { enabled: true, maxItems: 50, disabledTools: [] }, log: [],
+      tokens: [{ id: 'abc', label: 'existing', tools: ['lookup'], collections: ['first'] }],
+      tools: [{ name: 'lookup', permission: 'read' }, { name: 'write', permission: 'update' }],
+    },
+  };
+  await page.route('**/api/v1/**', async route => {
+    const key = new URL(route.request().url()).pathname.slice('/api/v1/'.length);
+    if (key === 'events' || key === 'mcp/tokens/abc') return route.fulfill({ status: 204 });
+    return route.fulfill({ json: routes[key] });
+  });
+  await page.goto('/#settings');
+  await page.getByRole('button', { name: 'Import / Export' }).click();
+  await page.getByLabel('すべて選択').uncheck();
+  await page.getByRole('checkbox', { name: 'クエリ' }).check();
+  await expect(page.getByRole('checkbox', { name: 'レコードデータを含める' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'JSON をダウンロード' })).toHaveAttribute('href', '/api/v1/export?section=queries&data=false');
+  await page.getByRole('button', { name: 'MCP Server', exact: true }).click();
+  await page.getByRole('button', { name: '編集', exact: true }).click();
+  await page.getByRole('checkbox', { name: /first/ }).uncheck();
+  await page.getByRole('checkbox', { name: /second/ }).check();
+  await page.getByText(/トークンに許可するツール/).click();
+  await page.getByRole('checkbox', { name: /write/ }).check();
+  page.once('dialog', dialog => dialog.accept());
+  const request = page.waitForRequest('**/api/v1/mcp/tokens/abc');
+  await page.getByRole('button', { name: '変更を保存' }).click();
+  const update = await request;
+  expect(update.method()).toBe('PUT');
+  expect(update.postDataJSON()).toEqual({ label: 'existing', collections: ['second'], tools: ['lookup', 'write'] });
+});
