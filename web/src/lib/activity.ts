@@ -40,12 +40,12 @@ export function summary(days: Map<string, number>, today: string, month: string)
 }
 
 export async function totals(collection: string, date: string, field: string, today: string,
-                             counter: boolean, cancelled: () => boolean) {
+                             cancelled: () => boolean) {
   const result = new Map<string, number>();
   const limit = 500;
   for (let offset = 0; !cancelled(); offset += limit) {
     const {groups} = await api<QueryResult>('/query', 'POST', {
-      collection, filters: [{field: date, op: counter ? 'eq' : 'lte', value: today}],
+      collection, filters: [{field: date, op: 'lte', value: today}],
       sort: [{field: date, desc: true}], groupBy: [date],
       metrics: [{op: 'sum', field, as: 'activityTotal'}], offset, limit
     });
@@ -58,31 +58,4 @@ export async function totals(collection: string, date: string, field: string, to
     if (groups.length < limit) break;
   }
   return result;
-}
-
-export async function adjust(collection: string, date: string, field: string, day: string, delta: 1 | -1) {
-  const base = '/collections/' + collection;
-  if (delta === 1) {
-    await api(base + '/records', 'POST', {data: {[date]: day, [field]: 1}});
-    return;
-  }
-  const {records} = await api<QueryResult>('/query', 'POST', {
-    collection, filters: [{field: date, op: 'eq', value: day}],
-    sort: [{field: '$createdAt', desc: true}], limit: 1
-  });
-  const record = records[0];
-  if (!record) throw new Error('対象の記録がありません。');
-  const {data, id, revision} = record;
-  const n = data[field];
-  if (data[date] !== day || typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1 || !revision)
-    throw new Error('対象の記録を確認してください。');
-  if (n === 1) {
-    const details = Object.entries(data).filter(([k]) => k !== date && k !== field)
-      .map(([k,v]) => k + '：' + String(v)).join('\n');
-    if (!confirm(day + ' の最新の1回をレコードごと削除しますか？\n' + details)) return;
-  }
-  if (localDay() !== day) throw new Error('日付が変わりました。回数を確認してください。');
-  const op = n === 1 ? {action:'delete', id, revision} :
-    {action:'update', id, revision, data:{...data, [field]: n-1}};
-  await api(base + '/batch', 'POST', {operations:[op]});
 }

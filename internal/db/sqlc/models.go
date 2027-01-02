@@ -17,6 +17,23 @@ type ApiKey struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type Attachment struct {
+	ID        string             `json:"id"`
+	OwnerID   string             `json:"owner_id"`
+	Name      string             `json:"name"`
+	Size      int64              `json:"size"`
+	Mime      string             `json:"mime"`
+	Complete  bool               `json:"complete"`
+	TouchedAt pgtype.Timestamptz `json:"touched_at"`
+}
+
+type AttachmentChunk struct {
+	FileID  string `json:"file_id"`
+	Part    int32  `json:"part"`
+	Digest  string `json:"digest"`
+	Content []byte `json:"content"`
+}
+
 type AuditLog struct {
 	ID        int64              `json:"id"`
 	Actor     string             `json:"actor"`
@@ -32,6 +49,14 @@ type Collection struct {
 	CurrentVersion int32              `json:"current_version"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	DisplayOrder   pgtype.Int4        `json:"display_order"`
+}
+
+type ExternalSource struct {
+	Slug     string      `json:"slug"`
+	Format   string      `json:"format"`
+	Url      string      `json:"url"`
+	FileID   pgtype.Text `json:"file_id"`
+	DataPath string      `json:"data_path"`
 }
 
 type IntegrationSetting struct {

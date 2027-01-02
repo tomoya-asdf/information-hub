@@ -17,6 +17,7 @@ import (
 // Programs are interpreted as data. No compilation to native code, reflection,
 // imports, host calls, loops, user functions or access to ambient state.
 type machine struct {
+	zones    map[string]*time.Location
 	ctx      context.Context
 	env      Object
 	nodes    int
@@ -39,7 +40,7 @@ func newMachine(ctx context.Context, env Object) *machine {
 	if env == nil {
 		env = Object{}
 	}
-	return &machine{mutable: map[string]bool{}, ctx: ctx, env: env, nodes: 1000000, bytes: 8 << 20, cache: map[string]ast.Expression{}}
+	return &machine{zones: map[string]*time.Location{}, mutable: map[string]bool{}, ctx: ctx, env: env, nodes: 1000000, bytes: 8 << 20, cache: map[string]ast.Expression{}}
 }
 
 func (m *machine) charge(n int) {
@@ -374,6 +375,20 @@ func (m *machine) call(name string, a []any) any {
 		return strings.ToUpper(a[0].(string))
 	case ".toLowerCase":
 		return strings.ToLower(a[0].(string))
+	case ".slice":
+		units := utf16.Encode([]rune(a[0].(string)))
+		bound := func(i, d int) int {
+			if i >= len(a) {
+				return d
+			}
+			n := int(number(a[i]))
+			if n < 0 {
+				return max(0, len(units)+n)
+			}
+			return min(n, len(units))
+		}
+		start, end := bound(1, 0), bound(2, len(units))
+		return string(utf16.Decode(units[start:max(start, end)]))
 	case ".trim":
 		return strings.TrimSpace(a[0].(string))
 	case ".includes":
@@ -400,15 +415,22 @@ func (m *machine) call(name string, a []any) any {
 			}
 		}
 		return decimal(float64(t.UnixMilli()))
-	case "hub.today", "hub.date", "hub.addDays":
+	case "hub.today", "hub.date", "hub.addDays", "hub.hour", "hub.weekday":
 		name = strings.TrimPrefix(name, "hub.")
 		loc := time.UTC
-		if name == "today" && len(a) > 0 || name == "date" && len(a) > 1 {
+		if name == "today" && len(a) > 0 || (name == "date" || name == "hour" || name == "weekday") && len(a) > 1 {
 			zone := a[len(a)-1].(string)
 			var err error
-			loc, err = time.LoadLocation(zone)
-			if err != nil {
-				panic("不明なタイムゾーンです")
+			loc = m.zones[zone]
+			if loc == nil {
+				loc, err = time.LoadLocation(zone)
+				if err != nil {
+					panic("不明なタイムゾーンです")
+				}
+				if len(m.zones) >= 32 {
+					panic("タイムゾーンの数が上限を超えています")
+				}
+				m.zones[zone] = loc
 			}
 		}
 		t := time.Now()
@@ -424,6 +446,12 @@ func (m *machine) call(name string, a []any) any {
 		}
 		if name == "addDays" {
 			t = t.AddDate(0, 0, int(number(a[1])))
+		}
+		if name == "hour" {
+			return t.In(loc).Hour()
+		}
+		if name == "weekday" {
+			return int(t.In(loc).Weekday())
 		}
 		return t.In(loc).Format(time.DateOnly)
 	case "hub.sum", "hub.avg", "hub.count", "hub.min", "hub.max":

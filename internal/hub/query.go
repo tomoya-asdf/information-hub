@@ -51,7 +51,11 @@ func (q Query) Validate() error {
 	if err := q.validateExtensions(); err != nil {
 		return err
 	}
-	if !ValidSlug(q.Collection) || q.Limit < 0 || q.Limit > 500 || q.Offset < 0 || len(q.Text) > 500 || len(q.Filters) > 30 || len(q.Sort) > 10 || len(q.GroupBy) > 5 || len(q.Metrics) > 10 {
+	external := strings.HasPrefix(q.Collection, "@")
+	if external && (q.Mutation != nil || len(q.Joins) > 0) {
+		return Invalid("外部データは読み取り専用で結合には使用できません")
+	}
+	if !ValidSlug(strings.TrimPrefix(q.Collection, "@")) || q.Limit < 0 || q.Limit > 500 || q.Offset < 0 || len(q.Text) > 500 || len(q.Filters) > 30 || len(q.Sort) > 10 || len(q.GroupBy) > 5 || len(q.Metrics) > 10 {
 		return Invalid("クエリのコレクション、ページ範囲、または条件数が無効です")
 	}
 	for _, filter := range q.Filters {
@@ -94,6 +98,9 @@ func (q Query) Validate() error {
 }
 
 func (s *Store) Query(ctx context.Context, q Query) (QueryResult, error) {
+	if strings.HasPrefix(q.Collection, "@") {
+		return s.externalQuery(ctx, q)
+	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return QueryResult{}, err

@@ -1,19 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { calculate, fill, initial, sources, type Fields } from '../src/lib/forms';
+import { fill, initial, sources, type Fields } from '../src/lib/forms';
 
-test('入力が欠けた計算結果をクリアし、依存順に再計算する', () => {
-  const fields: Fields = {
-    total: {'x-calc': {op:'add', left:'subtotal', right:'tax'}},
-    subtotal: {'x-calc': {op:'multiply', left:'qty', right:'price', decimals:2}},
-    qty: {default:1}, price:{}, tax:{default:0}, day:{'x-default':'today'}
-  };
-  expect(initial(fields)).toMatchObject({qty:1,tax:0,day:expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)});
-  expect(calculate(fields,{qty:3,price:2.12,tax:1,total:999})).toMatchObject({subtotal:6.36,total:7.36});
-  expect(calculate(fields,{qty:3,tax:1,total:999})).toEqual({qty:3,tax:1});
-  fields.tax = {'x-calc': {op:'subtract',left:'total',right:'subtotal'}};
-  expect(() => calculate(fields,{})).toThrow(/循環/);
-  fields.tax = {'x-calc': {op:'divide',left:'price',right:'qty'}};
-  expect(() => calculate(fields,{qty:0,price:1})).toThrow(/計算できません/);
+test('初期値と今日の日付を設定し、計算列への上書きを防ぐ', () => {
+ const fields: Fields={qty:{default:1},day:{'x-default':'today'},total:{'x-formula':'row.qty * row.price'}};
+ expect(initial(fields)).toMatchObject({qty:1,day:expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)});
+ const [source] = sources({'x-sources':[{field:'name',copy:{total:'price'},detail:[]}]});
+ expect(fill(fields,{},'name',source,{name:'a',price:1})).toEqual({name:'a'});
 });
 
 test('連動入力はコピー元にない値を消し、無関係な欄は保持する', () => {

@@ -5,14 +5,22 @@
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import Button from './ui/button/button.svelte';
+  import { attachment, imageFile, urlFor } from '$lib/attachments';
   import RecordDetails from './RecordDetails.svelte';
 
   type TableRow = Record<string, unknown>;
-  let { collections, rows, columns, onSelect, rowActions, getRecord, emptyText = 'レコードがありません' }: {
-    collections?: Collection[]; rows: TableRow[]; columns: { id: string; label: string }[];
+  let { timestamps=[], timezone, collections, rows, columns, onSelect, rowActions, getRecord, emptyText = 'レコードがありません' }: {
+    timestamps?:string[];timezone?:string;collections?: Collection[]; rows: TableRow[]; columns: { id: string; label: string }[];
     onSelect?: (item: RecordItem) => void; rowActions?: Snippet<[TableRow]>; getRecord?: (row: TableRow) => RecordItem | undefined;
     emptyText?: string;
   } = $props();
+  function formatCell(field:string, value:unknown) {
+    if(timestamps.includes(field)&&typeof value==='string'&&Number.isFinite(Date.parse(value))){
+      try { return new Intl.DateTimeFormat('ja-JP',{timeZone:timezone,dateStyle:'short',timeStyle:'medium'}).format(new Date(value)) }
+      catch {return display(value)}
+    }
+    return display(value);
+  }
   let sorting = $state<SortingState>([]);
   let details = $state.raw<{ row: TableRow; record?: RecordItem }>();
   const widths = new SvelteMap<string, number>();
@@ -107,7 +115,12 @@
       <tbody>{#each table.getRowModel().rows as row (row.id)}<tr ondblclick={(event) => openRowDetails(event, row.original)}>
         {#if rowActions}<td>{@render rowActions(row.original)}</td>{/if}
         {#each row.getVisibleCells() as cell (cell.id)}
-          <td title={display(cell.getValue())}>{display(cell.getValue())}</td>
+          {@const file=attachment(cell.getValue())}
+          <td title={file?.name ?? display(cell.getValue())}>
+            {#if file}
+              <a download={file.name} href={urlFor(file)}>{#if imageFile(file)}<img loading="lazy" src={urlFor(file)+'?preview=1'} alt={file.name} style="width:56px;height:46px;object-fit:cover;border-radius:6px"/>{:else}↓ {file.name}{/if}</a>
+            {:else}{formatCell(cell.column.id,cell.getValue())}{/if}
+          </td>
         {/each}
         <td class="details-column">{#if onSelect && getRecord?.(row.original)}<Button variant="ghost" size="sm" onclick={()=>onSelect?.(getRecord!(row.original)!)}>選択</Button>{/if}<Button variant="outline" size="sm" class="details-button" onclick={(event) => openDetails(row.original, event.currentTarget)}>詳細</Button></td>
       </tr>{/each}</tbody>

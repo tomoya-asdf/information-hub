@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Information Hub
-  version: 0.3.0
+  version: 0.3.1
   description: REST API for self-hosted collections, dashboards, and automation.
 servers:
   - url: /api/v1
@@ -185,6 +185,20 @@ paths:
       responses:
         '200': {"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Record"}}}}}
         'default': {"$ref":"#/components/responses/Error"}
+  /uploads/{id}:
+    post: {"operationId":"startUpload","description":"Create or resume a 1 MiB chunk upload with a client-generated UUID.","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"},"size":{"type":"integer","minimum":0,"maximum":5000000000}},"required":["name","size"]}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object","properties":{"fileId":{"type":"string"},"name":{"type":"string"},"size":{"type":"integer","minimum":0,"maximum":5000000000},"mime":{"type":"string"},"complete":{"type":"boolean"},"parts":{"type":"object","additionalProperties":{"type":"string"}}},"required":["fileId","name","size","mime"]}}}},"default":{"$ref":"#/components/responses/Error"}}}
+    delete: {"operationId":"cancelUpload","description":"","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"204":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}}}
+  /uploads/{id}/{part}:
+    put: {"operationId":"putPart","description":"Zero-based index and lowercase SHA-256 hex of this part.","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}},{"name":"part","in":"path","required":true,"schema":{"type":"integer"}},{"name":"sha256","in":"query","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"responses":{"204":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}}}
+  /uploads/{id}/complete:
+    post: {"operationId":"completeUpload","description":"","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object","properties":{"fileId":{"type":"string"},"name":{"type":"string"},"size":{"type":"integer","minimum":0,"maximum":5000000000},"mime":{"type":"string"}},"required":["fileId","name","size","mime"]}}}},"default":{"$ref":"#/components/responses/Error"}}}
+  /files/{id}:
+    get: {"operationId":"downloadFile","description":"Supports Range and ?preview=1 for inline raster images.","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Success","content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"default":{"$ref":"#/components/responses/Error"}}}
+  /sources:
+    get: {"operationId":"listSources","description":"Use @slug as the query collection for read-only sources.","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"array","items":{"type":"object","properties":{"slug":{"type":"string"},"format":{"enum":["json","csv","postgres"],"type":"string"},"managed":{"type":"boolean"},"url":{"type":"string"},"path":{"type":"string"},"fileId":{"type":"string"}}}}}}},"default":{"$ref":"#/components/responses/Error"}}}
+  /sources/{slug}:
+    put: {"operationId":"saveSource","description":"Admin session only. Supply a JSON or CSV source via HTTPS URL or fileId.","parameters":[{"name":"slug","in":"path","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"slug":{"type":"string"},"format":{"enum":["json","csv","postgres"],"type":"string"},"managed":{"type":"boolean"},"url":{"type":"string"},"path":{"type":"string"},"fileId":{"type":"string"}}}}}},"responses":{"204":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}}}
+    delete: {"operationId":"removeSource","description":"","parameters":[{"name":"slug","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"204":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}}}
   /evaluate:
     post:
       operationId: evaluate
@@ -696,7 +710,7 @@ components:
       properties:
         field: {"type":"string"}
         op: {"type":"string","enum":["eq","ne","gt","gte","lt","lte","contains","exists","in","dateRange"]}
-        value: {"description":"For dateRange, use an object with preset (today, yesterday, last7days, or day with day set to YYYY-MM-DD) and timezone (IANA name, e.g. Asia/Tokyo). Matches RFC3339 timestamps in a half-open calendar interval; last7days includes today."}
+        value: {"description":"For dateRange, use an object with preset (today, yesterday, last7days, day with day set to YYYY-MM-DD, or range with day and end inclusive) and timezone (IANA name, e.g. Asia/Tokyo). Matches RFC3339 timestamps in a half-open calendar interval; last7days includes today."}
     Sort:
       type: "object"
       required: ["field"]
@@ -722,7 +736,7 @@ components:
         params: {type: object, additionalProperties: true}
         pivot: {type: string}
         mutation: {type: object, required: [action], properties: {action: {type: string, enum: [create, update, delete]}, target: {type: string}, values: {type: array, items: {$ref: '#/components/schemas/Formula'}}}}
-        collection: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
+        collection: {"type":"string","pattern":"^@?[a-z0-9][a-z0-9_-]{0,63}$"}
         text: {"type":"string"}
         filters: {"type":"array","items":{"$ref":"#/components/schemas/Filter"}}
         sort: {"type":"array","items":{"$ref":"#/components/schemas/Sort"}}
@@ -749,7 +763,7 @@ components:
       required: ["id","type","title","x","y","w","h"]
       properties:
         id: {"type":"string","pattern":"^[a-z0-9][a-z0-9_-]{0,63}$"}
-        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown","form","counter","activity","combo","list","date","text","number","checkbox","button","subform","formula"]}
+        type: {"type":"string","enum":["table","chart","map","timeline","stat","markdown","form","activity","tabs","group","split","modal","accordion","wizard","responsive","cards","tree","kanban","gantt","pivot","gauge","graph","gallery","scatter","heatmap","combo","list","date","text","number","checkbox","button","subform","formula"]}
         title: {"type":"string"}
         x: {"type":"integer"}
         y: {"type":"integer"}

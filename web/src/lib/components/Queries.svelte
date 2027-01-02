@@ -50,10 +50,10 @@
   }
 </script>
 
-<div class="page-heading"><div><p class="breadcrumb">データ管理</p><h1>保存済みクエリ</h1><p>フィルター、ソート、集計を保存し、ダッシュボードから再利用できます。</p></div>{#if edit}<Button onclick={() => { selected = undefined; modal = 'edit'; }}><Plus size={16} />クエリを作成</Button>{/if}</div>
+<div class="page-heading"><div><p class="breadcrumb">データ管理</p><h1>クエリ</h1><p>フィルター、ソート、集計を保存し、ダッシュボードから再利用できます。</p></div>{#if edit}<Button onclick={() => { selected = undefined; modal = 'edit'; }}><Plus size={16} />クエリを作成</Button>{/if}</div>
 {#if error}<p class="error-box" role="alert">{error}</p>{/if}
 <section class="panel">
-  {#if !queries.length}<div class="empty-state"><span class="feature-icon"><Code2 size={23} /></span><h2>保存済みクエリがありません</h2><p>コレクションを絞り込むクエリを作成できます。</p></div>{/if}
+  {#if !queries.length}<div class="empty-state"><span class="feature-icon"><Code2 size={23} /></span><h2>クエリがありません</h2><p>コレクションを絞り込むクエリを作成できます。</p></div>{/if}
   <SortableList items={queries} kind="queries" {edit} {changed} {notify}>{#snippet children(q)}
     <div class="list-row"><span class="icon-tile"><Code2 size={18} /></span><div class="row-main"><strong>{q.name}</strong><small>{q.query.collection} · {q.slug}</small></div>
       <Button variant="outline" size="sm" disabled={busy} onclick={() => run(q)}><Play size={14} />{q.query.mutation?'プレビュー':'実行'}</Button>

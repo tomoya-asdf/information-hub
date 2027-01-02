@@ -2,6 +2,8 @@
   import { BarChart3, LayoutDashboard, Pencil, Plus, Save, Trash2 } from '$lib/icons';
   import { api, errorMessage, parseObject, pretty, type Collection, type HubEvent, type Notify, type Page, type SavedQuery, type Widget } from '$lib/api';
   import { type Designer, type Action } from '$lib/designer.svelte';
+  import {onMount} from 'svelte';
+  import {isLayout,layouts,visualizations,childIDs,viewFields,type Rule} from '$lib/widgets';
   import BoardGrid from './widgets/BoardGrid.svelte';
   import Button from './ui/button/button.svelte';
   import Dialog from './Dialog.svelte';
@@ -9,7 +11,7 @@
   let { pages, page, collections, queries, event, edit, changed, notify }: {
     pages: Page[]; page: Page; collections: Collection[]; queries: SavedQuery[]; event?: HubEvent; edit: boolean; changed: () => Promise<void>; notify: Notify;
   } = $props();
-  const widgetTypes: [Widget['type'], string][] = [['form','入力フォーム'],['text','テキスト入力'],['number','数値入力'],['checkbox','チェックボックス'],['button','ボタン'],['formula','計算結果'],['subform','サブフォーム'],['combo','コンボボックス'],['list','リストボックス'],['date','日付選択'],['counter','カウンター'],['activity','活動カレンダー'],['table','テーブル'],['chart','グラフ'],['map','地図'],['timeline','タイムライン'],['stat','統計'],['markdown','Markdown']];
+  const widgetTypes: [Widget['type'], string][] = [['form','入力フォーム'],['text','テキスト入力'],['number','数値入力'],['checkbox','チェックボックス'],['button','ボタン'],['formula','計算結果'],['subform','サブフォーム'],['combo','コンボボックス'],['list','リストボックス'],['date','日付選択'],['activity','活動カレンダー'],['table','テーブル'],['chart','グラフ'],['map','地図'],['timeline','タイムライン'],['stat','統計'],['markdown','Markdown'],...Object.entries({...layouts,...visualizations}) as [Widget['type'],string][]];
   let config = $state<Designer>({});
   let actionName = $state('');
   let action = $state<Action>({});
@@ -27,16 +29,32 @@
   let busy = $state(false);
   let error = $state('');
   let modal = $state('');
-  const direct = (type: Widget['type']) => ['form', 'counter', 'activity'].includes(type);
+  const direct = (type: Widget['type']) => ['form', 'activity'].includes(type);
   let form = $state<Widget>();
   let options = $state('');
   let localError = $state('');
   let filterWidget = $state('');
   let filterField = $state('');
   const selector = (type: Widget['type']) => ['combo','list','date','text','number','checkbox','formula'].includes(type);
-  const standalone = (type: Widget['type']) => ['markdown','date','text','number','checkbox','formula','button','subform'].includes(type);
+  const standalone = (type: Widget['type']) => Object.hasOwn(layouts,type) || ['markdown','date','text','number','checkbox','formula','button','subform'].includes(type);
   let inlineQuery = $state('');
   const widgets = $derived(editing ? draft : page.widgets);
+  let external=$state<{slug:string;format:string}[]>([]);
+  onMount(()=>{api<typeof external>('/sources').then(list=>external=list??[]).catch(()=>external=[])});
+  function arrayOption<T>(key:string):T[]{
+    try {const value=parseObject(options)[key];return Array.isArray(value)?value:[]}
+    catch{return []}
+  }
+  const children=$derived(arrayOption<string>('children'));
+  const rules=$derived(arrayOption<Rule>('conditions'));
+  function rule(i:number,changes:Partial<Rule>){
+    setOption('conditions',rules.map((r,index)=>i===index?{...r,...changes}:r));
+  }
+  function shiftChild(i:number){
+    const next=[...children];
+    [next[i-1],next[i]]=[next[i],next[i-1]];
+    setOption('children',next);
+  }
   const controls = $derived(widgets.filter(w => selector(w.type) && w.id !== form?.id));
 
   function start() {
@@ -71,6 +89,12 @@
     options = pretty(rest); inlineQuery = form.query ? pretty(form.query) : ''; localError = ''; modal = 'widget';
   }
   function deleteWidget(id: string) { draft = (grid?.snapshot() ?? draft).filter((widget) => widget.id !== id).map(widget => {
+    if(widget.options){
+      const next={...widget.options};
+      if(Array.isArray(next.children))next.children=next.children.filter(k=>k!==id);
+      if(Array.isArray(next.conditions))next.conditions=next.conditions.filter(r=>r.widget!==id && r.endWidget!==id);
+      widget={...widget,options:next};
+    }
     if (widget.options?.filterWidget !== id) return widget;
     const { filterWidget, filterField, ...options } = widget.options;
     return { ...widget, options };
@@ -81,6 +105,10 @@
       const snapshot = grid?.snapshot() ?? draft;
       const geometry = snapshot.find((w) => w.id === form?.id);
       const w = { ...form, ...(geometry ? { x: geometry.x, y: geometry.y, w: geometry.w, h: geometry.h } : {}), options: parseObject(options) };
+      if(w.collection?.startsWith('@')){
+        inlineQuery=pretty({...inlineQuery.trim()?parseObject(inlineQuery):{},collection:w.collection});
+        delete w.collection;
+      }
       if (direct(w.type)) delete w.savedQuery;
       if (!direct(w.type) && !standalone(w.type) && inlineQuery.trim()) w.query = parseObject(inlineQuery) as Widget['query']; else delete w.query;
       if (filterWidget.trim() && !selector(w.type) && !direct(w.type) && !standalone(w.type)) {
@@ -154,8 +182,8 @@
       <div class="form-grid"><label>タイトル<input bind:value={form.title} required /></label><label>表示形式<select bind:value={form.type} onchange={() => { if (form) { form.title = widgetTypes.find(([type]) => type === form?.type)?.[1] ?? form.title; options = form.type === 'markdown' ? pretty({ markdown: '## メモ\n' }) : form.type === 'combo' || form.type === 'list' ? pretty({ value: 'name', label: 'name' }) : pretty({}); } }}>
         {#each widgetTypes as [value, label]}<option value={value}>{label}</option>{/each}
       </select></label></div>
-      {#if !standalone(form.type)}<div class="form-grid"><label>コレクション<select value={form.collection ?? ''} onchange={(e) => { if (form) { form.collection = e.currentTarget.value || undefined; if (form.collection) form.savedQuery = undefined; } }}><option value="">選択</option>{#each collections as c (c.slug)}<option value={c.slug}>{c.name}</option>{/each}</select></label>
-        {#if !direct(form.type)}<label>保存済みクエリ<select value={form.savedQuery ?? ''} onchange={(e) => { if (form) { form.savedQuery = e.currentTarget.value || undefined; if (form.savedQuery) { form.collection = undefined; inlineQuery = ''; } } }}><option value="">選択</option>{#each queries as q (q.slug)}<option value={q.slug}>{q.name}</option>{/each}</select></label>{/if}</div>
+      {#if !standalone(form.type)}<div class="form-grid"><label>コレクション<select value={form.collection ?? (form.query?.collection?.startsWith('@')?form.query.collection:'')} onchange={(e) => { if (form) { form.collection = e.currentTarget.value || undefined; if (form.collection) {form.savedQuery = undefined; inlineQuery=''; delete form.query;} } }}><option value="">選択</option>{#each collections as c (c.slug)}<option value={c.slug}>{c.name}</option>{/each}{#if !direct(form.type)}{#each external as item}<option value={'@'+item.slug}>外部 · {item.slug}（{item.format}）</option>{/each}{/if}</select></label>
+        {#if !direct(form.type)}<label>クエリ<select value={form.savedQuery ?? ''} onchange={(e) => { if (form) { form.savedQuery = e.currentTarget.value || undefined; if (form.savedQuery) { form.collection = undefined; inlineQuery = ''; } } }}><option value="">選択</option>{#each queries as q (q.slug)}<option value={q.slug}>{q.name}</option>{/each}</select></label>{/if}</div>
         {#if !direct(form.type)}<details><summary>インラインクエリを設定</summary><label>クエリ JSON<textarea class="code-input" rows="4" bind:value={inlineQuery} disabled={!!form.savedQuery}></textarea></label></details>{/if}
       {/if}
       {#if !direct(form.type) && !standalone(form.type) && !selector(form.type) && controls.length}
@@ -165,6 +193,59 @@
           </select></label>
           {#if filterWidget}<label>絞り込む項目の識別子<input required bind:value={filterField} placeholder="例：day" /></label>{/if}
         </div>
+      {/if}
+      {#if isLayout(form)}
+        <fieldset class="form-stack"><legend>中に配置するウィジェット</legend>
+          {#each children as id,i}
+            <div class="inline"><strong>{widgets.find(w=>w.id===id)?.title??id}</strong>
+              <Button size="sm" variant="outline" disabled={!i} onclick={()=>shiftChild(i)}>上へ</Button>
+              <Button size="sm" variant="ghost" onclick={()=>setOption('children',children.filter(k=>k!==id))}>外す</Button>
+            </div>
+          {/each}
+          <label>追加する項目<select onchange={e=>{if(e.currentTarget.value)setOption('children',[...children,e.currentTarget.value]);e.currentTarget.value=''}}>
+            <option value="">選択してください</option>
+            {#each widgets.filter(w=>w.id!==form?.id&&!children.includes(w.id)&&!widgets.some(p=>p.id!==form?.id&&childIDs(p).includes(w.id))) as w}
+              <option value={w.id}>{w.title}</option>
+            {/each}
+          </select></label>
+          {#if form.type==='split'}<label class="check-label"><input type="checkbox" checked={option('vertical')==='true'} onchange={e=>setOption('vertical',e.currentTarget.checked)}/>上下に分割</label>{/if}
+          {#if form.type==='responsive'}<label>各項目の最小幅（px）<input type="number" min="110" value={option('minWidth')} onchange={e=>setOption('minWidth',e.currentTarget.value)}/></label>{/if}
+          <small>配置の編集中は項目ごとに設定できます。保存するとこの枠内にまとまります。</small>
+        </fieldset>
+      {/if}
+      {#if viewFields[form.type]}
+        <datalist id="view-fields">{#each Object.keys(collections.find(c=>c.slug===(form?.collection||form?.query?.collection))?.schema.properties??{}) as k}<option value={k}></option>{/each}</datalist>
+        <div class="form-grid">
+          {#each Object.entries(viewFields[form.type]) as [k,caption]}
+            <label>{caption}<input list="view-fields" value={option(k)} onchange={e=>setOption(k,e.currentTarget.value)}/></label>
+          {/each}
+          {#if form.type==='kanban'}
+            <label>列の順序（カンマ区切り）<input value={arrayOption<string>('lanes').join(',')} onchange={e=>setOption('lanes',e.currentTarget.value.split(',').map(s=>s.trim()).filter(Boolean))}/></label>
+          {/if}
+        </div>
+      {/if}
+      {#if !direct(form.type)&&!standalone(form.type)&&controls.length}
+        <details open={rules.length>0}><summary>複数条件・期間で絞り込む</summary>
+          {#each rules as r,i}
+            <div class="form-grid">
+              <label>入力元<select required value={r.widget} onchange={e=>rule(i,{widget:e.currentTarget.value})}>
+                {#each controls as control}<option value={control.id}>{control.title}</option>{/each}
+              </select></label>
+              <label>対象列<input required value={r.field} onchange={e=>rule(i,{field:e.currentTarget.value})}/></label>
+              <label>条件<select value={r.op} onchange={e=>rule(i,{op:e.currentTarget.value})}>
+                {#each [['eq','一致'],['ne','不一致'],['contains','含む'],['gte','以上'],['lte','以下'],['dateRange','期間内（日時）']] as [k,v]}<option value={k}>{v}</option>{/each}
+              </select></label>
+              {#if r.op==='dateRange'}
+                <label>終了日<select required value={r.endWidget??''} onchange={e=>rule(i,{endWidget:e.currentTarget.value})}><option value="">選択</option>
+                  {#each controls.filter(w=>w.type==='date') as control}<option value={control.id}>{control.title}</option>{/each}
+                </select></label>
+                <label>タイムゾーン<input value={r.timezone??'Asia/Tokyo'} onchange={e=>rule(i,{timezone:e.currentTarget.value})}/></label>
+              {/if}
+              <Button variant="ghost" onclick={()=>setOption('conditions',rules.filter((_,index)=>index!==i))}>条件を削除</Button>
+            </div>
+          {/each}
+          <Button variant="outline" onclick={()=>setOption('conditions',[...rules,{widget:controls[0].id,field:'',op:'eq'}])}>条件を追加</Button>
+        </details>
       {/if}
       <small>ウィジェット ID　{form.id}</small>
       <div class="form-grid">
@@ -191,7 +272,7 @@
       </details>
       <label>表示オプション JSON <textarea class="code-input" rows="5" bind:value={options} spellcheck="false" required></textarea><small>
         {#if form.type === 'form'}登録先のスキーマから入力欄を生成します。設定例は docs/forms.md を参照してください。
-        {:else if form.type === 'counter' || form.type === 'activity'}日付・回数の項目名を dayField、countField で指定します（既定は day、times）。
+        {:else if form.type === 'activity'}日付・回数の項目名を dayField、countField で指定します（既定は day、times）。
         {:else if form.type === 'chart'}label（横軸）、value（値）、kind（bar または line）
         {:else if form.type === 'map'}latitude、longitude、label
         {:else if form.type === 'timeline'}date、label

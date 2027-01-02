@@ -5,6 +5,7 @@
   import Button from './ui/button/button.svelte';
   import Dialog from './Dialog.svelte';
   import DataTable from './DataTable.svelte';
+  import SourceSettings from './SourceSettings.svelte';
   import McpSettings from './McpSettings.svelte';
 
   let { user, collections, changed, notify, colorMode, changeColorMode }: {
@@ -12,7 +13,7 @@
     colorMode: ColorMode; changeColorMode: (mode: ColorMode) => void;
   } = $props();
   const admin = $derived(user.role === 'admin');
-  const tabs = [{ id: 'appearance', name: '外観', icon: Palette }, { id: 'keys', name: 'API キー', icon: KeyRound }, { id: 'n8n', name: 'n8n', icon: Workflow }, { id: 'hooks', name: 'Webhook', icon: HookIcon }, { id: 'data', name: 'Import / Export', icon: Database }, { id: 'users', name: 'ユーザー', icon: UsersRound }, { id: 'audit', name: '監査ログ', icon: ClipboardList }, { id: 'mcp', name: 'MCP Server', icon: KeyRound }];
+  const tabs = [{ id: 'appearance', name: '外観', icon: Palette }, { id: 'keys', name: 'API キー', icon: KeyRound }, { id: 'n8n', name: 'n8n', icon: Workflow }, { id: 'hooks', name: 'Webhook', icon: HookIcon }, { id: 'sources', name: '外部データ', icon: Database }, { id: 'data', name: 'Import / Export', icon: Database }, { id: 'users', name: 'ユーザー', icon: UsersRound }, { id: 'audit', name: '監査ログ', icon: ClipboardList }, { id: 'mcp', name: 'MCP Server', icon: KeyRound }];
   let tab = $state('keys');
   let keys = $state<ApiKey[]>([]);
   let hooks = $state<Webhook[]>([]);
@@ -96,6 +97,8 @@
     </label>
     <p>このブラウザに保存します。</p>
   </section>
+{:else if tab === 'sources' && admin}
+  <SourceSettings {notify} />
 {:else if tab === 'mcp' && admin}
   <McpSettings {collections} {notify} />
 {:else if tab === 'keys'}

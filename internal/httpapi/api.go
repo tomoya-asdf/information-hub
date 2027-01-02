@@ -73,6 +73,7 @@ func iCloudShortcutURL(value, setting string) string {
 func New(store *hub.Store, outbound *hub.Outbound, config Config) http.Handler {
 	config.IPhoneShortcuts.Direct = iCloudShortcutURL(config.IPhoneShortcuts.Direct, "HUB_IPHONE_SHORTCUT_DIRECT_URL")
 	config.IPhoneShortcuts.N8N = iCloudShortcutURL(config.IPhoneShortcuts.N8N, "HUB_IPHONE_SHORTCUT_N8N_URL")
+	store.Outbound = outbound
 	s := &server{store: store, outbound: outbound, config: config, attempts: make(map[string][]time.Time)}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Recoverer, security)
@@ -105,6 +106,18 @@ func New(store *hub.Store, outbound *hub.Outbound, config Config) http.Handler {
 			r.Use(s.authorize)
 			r.Get("/me", handle(func(w http.ResponseWriter, r *http.Request) error { return ok(w, user(r)) }))
 			r.With(sessionOnly).Post("/logout", handle(s.logout))
+			s.fileRoutes(r)
+			r.Get("/sources", handle(func(w http.ResponseWriter, r *http.Request) error {
+				out, err := store.Sources(r.Context())
+				return respond(w, out, err)
+			}))
+			r.With(role(true), sessionOnly).Put("/sources/{slug}", body(func(w http.ResponseWriter, r *http.Request, in hub.Source) error {
+				in.Slug = param(r, "slug")
+				return empty(w, store.ChangeSource(r.Context(), user(r).Email, in, false))
+			}))
+			r.With(role(true), sessionOnly).Delete("/sources/{slug}", handle(func(w http.ResponseWriter, r *http.Request) error {
+				return empty(w, store.ChangeSource(r.Context(), user(r).Email, hub.Source{Slug: param(r, "slug")}, true))
+			}))
 			s.dataRoutes(r)
 			s.resourceRoutes(r)
 			s.adminRoutes(r)

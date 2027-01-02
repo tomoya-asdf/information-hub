@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -470,5 +471,77 @@ func TestWorkspaceIntegration(t *testing.T) {
 		}
 		must("DELETE", "/collections/parent/records/p", nil, 204, nil)
 		must("GET", "/collections/child/records/c", nil, 404, nil)
+	})
+	t.Run("attachment, range, sources and layouts", func(t *testing.T) {
+		id := "test-attachment-0123456789"
+		path := "/uploads/" + id
+		start := hub.Object{"name": "document.bin", "size": hub.PartSize + 3}
+		request("POST", path, start, 403, nil, viewer.Token)
+		must("POST", path, start, 200, nil)
+		send := func(index int, data []byte, status int) {
+			sum := sha256.Sum256(data)
+			req, e := http.NewRequest("PUT", fmt.Sprintf("%s/api/v1%s/%d?sha256=%x", server.URL, path, index, sum), bytes.NewReader(data))
+			if e != nil {
+				t.Fatal(e)
+			}
+			res, e := client.Do(req)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != status {
+				t.Fatalf("part %d: %d", index, res.StatusCode)
+			}
+		}
+		send(1, []byte("xyz"), 204)
+		send(1, []byte("xyz"), 204)
+		send(1, []byte("bad"), 409)
+		send(2, []byte("bad"), 400)
+		must("POST", path+"/complete", nil, 409, nil)
+		var upload hub.Upload
+		must("POST", path, start, 200, &upload)
+		if len(upload.Parts) != 1 || upload.Parts[1] == "" {
+			t.Fatalf("resume: %+v", upload)
+		}
+		send(0, bytes.Repeat([]byte("a"), hub.PartSize), 204)
+		var file hub.File
+		must("POST", path+"/complete", nil, 200, &file)
+		must("POST", path+"/complete", nil, 200, nil)
+		req, _ := http.NewRequest("GET", server.URL+"/api/v1/files/"+id, nil)
+		req.Header.Set("Range", "bytes=1048575-1048577")
+		res, e := client.Do(req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer res.Body.Close()
+		content, _ := io.ReadAll(res.Body)
+		if res.StatusCode != 206 || string(content) != "axy" {
+			t.Fatalf("range %d, %d", res.StatusCode, len(content))
+		}
+		must("POST", "/collections", hub.Object{"slug": "media", "name": "media", "schema": hub.Object{"type": "object", "properties": hub.Object{"doc": hub.Object{"type": "object", "x-attachment": "file"}, "cover": hub.Object{"type": "object", "x-attachment": "image"}}}}, 201, nil)
+		must("POST", "/collections/media/records", hub.Object{"data": hub.Object{"doc": file}}, 201, nil)
+		must("POST", "/collections/media/records", hub.Object{"data": hub.Object{"cover": file}}, 400, nil)
+		id = "source-attachment-987654321"
+		path = "/uploads/" + id
+		csv := []byte("title,price\nbook,200\nother,100")
+		must("POST", path, hub.Object{"name": "prices.csv", "size": len(csv)}, 200, nil)
+		send(0, csv, 204)
+		must("POST", path+"/complete", nil, 200, nil)
+		must("PUT", "/sources/prices", hub.Object{"fileId": id, "format": "csv"}, 204, nil)
+		must("PUT", "/sources/unsafe", hub.Object{"url": "http://localhost", "format": "json"}, 400, nil)
+		var result hub.QueryResult
+		must("POST", "/query", hub.Object{"collection": "@prices", "where": "Number(row.price) >= 200"}, 200, &result)
+		if result.Total != 1 || result.Records[0].Data["title"] != "book" {
+			t.Fatal("csv filter")
+		}
+		must("POST", "/query", hub.Object{"collection": "@prices", "mutation": hub.Object{"action": "delete"}}, 400, nil)
+		config, _ := json.Marshal(hub.Object{"live": hub.Object{"format": "postgres", "dsn": dsn, "table": "collections", "schema": schema}})
+		t.Setenv("HUB_DATA_SOURCES", string(config))
+		must("POST", "/query", hub.Object{"collection": "@live", "where": "row.slug === 'media'"}, 200, &result)
+		if result.Total != 1 {
+			t.Fatal("postgres source")
+		}
+		must("PUT", "/pages/cycle", hub.Object{"name": "cycle", "widgets": []any{hub.Object{"type": "tabs", "id": "loop", "w": 2, "h": 2, "options": hub.Object{"children": []string{"loop"}}}}}, 400, nil)
+		must("DELETE", "/sources/prices", nil, 204, nil)
 	})
 }

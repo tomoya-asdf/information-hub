@@ -25,6 +25,12 @@ func compile(d Definition) (*jsonschema.Schema, error) {
 		return nil, Invalid("JSON Schema 2020-12 を指定してください")
 	}
 	properties, _ := d.Schema["properties"].(map[string]any)
+	for key, v := range properties {
+		field, _ := v.(Object)
+		if kind, ok := field["x-attachment"]; ok && (field["type"] != "object" || (kind != "file" && kind != "image")) {
+			return nil, Invalid("添付列 %s は object と image または file を指定してください", key)
+		}
+	}
 	for _, fields := range d.Unique {
 		if len(fields) == 0 {
 			return nil, Invalid("一意キーにはフィールドが必要です")

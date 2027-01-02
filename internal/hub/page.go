@@ -1,12 +1,44 @@
 package hub
 
-import "regexp"
+import (
+	"regexp"
+	"slices"
+)
 
 var widgetReference = regexp.MustCompile(`(?:widgets|results)(?:\.([a-zA-Z0-9_]+)|\[['"]([^'"]+)['"]\])`)
 
 func validatePage(page Page) error {
 	edges := map[string][]string{}
+	owners := map[string]string{}
+	ids := map[string]bool{}
 	for _, w := range page.Widgets {
+		ids[w.ID] = true
+	}
+	for _, w := range page.Widgets {
+		if slices.Contains([]string{"tabs", "group", "split", "modal", "accordion", "wizard", "responsive"}, w.Type) {
+			children, _ := w.Options["children"].([]any)
+			for _, raw := range children {
+				child, _ := raw.(string)
+				if !ids[child] || owners[child] != "" {
+					return Invalid("コンテナの参照先が存在しないか、重複しています")
+				}
+				owners[child] = w.ID
+			}
+		}
+		if rules, ok := w.Options["conditions"].([]any); ok {
+			for _, item := range rules {
+				rule, _ := item.(Object)
+				for _, k := range []string{"widget", "endWidget"} {
+					id, _ := rule[k].(string)
+					if id != "" {
+						if !ids[id] {
+							return Invalid("絞り込み元が見つかりません")
+						}
+						edges[w.ID] = append(edges[w.ID], id)
+					}
+				}
+			}
+		}
 		if name, ok := w.Options["filterWidget"].(string); ok && name != "" {
 			edges[w.ID] = append(edges[w.ID], name)
 		}
@@ -23,6 +55,15 @@ func validatePage(page Page) error {
 						edges[w.ID] = append(edges[w.ID], parts[1]+parts[2])
 					}
 				}
+			}
+		}
+	}
+	for child := range owners {
+		depth := 0
+		for id := child; id != ""; id = owners[id] {
+			depth++
+			if depth > 8 {
+				return Invalid("コンテナの循環または階層の上限を確認してください")
 			}
 		}
 	}

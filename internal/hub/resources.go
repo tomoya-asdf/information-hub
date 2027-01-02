@@ -162,6 +162,7 @@ func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) 
 	}
 	switch v := value.(type) {
 	case Page:
+		upgradeWidgets(&v)
 		v.Slug = slug
 		if !validateName(v.Name) || len(v.Widgets) > 50 || len(v.Description) > 5000 {
 			return Invalid("ページの名前、説明、またはウィジェット数が無効です")
@@ -179,7 +180,7 @@ func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) 
 		}
 		ids := map[string]bool{}
 		for _, w := range v.Widgets {
-			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown", "form", "counter", "activity", "combo", "list", "date", "text", "number", "checkbox", "button", "subform", "formula"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
+			if !ValidSlug(w.ID) || ids[w.ID] || !slices.Contains([]string{"table", "chart", "map", "timeline", "stat", "markdown", "form", "activity", "tabs", "group", "split", "modal", "accordion", "wizard", "responsive", "cards", "tree", "kanban", "gantt", "pivot", "gauge", "graph", "gallery", "scatter", "heatmap", "combo", "list", "date", "text", "number", "checkbox", "button", "subform", "formula"}, w.Type) || w.X < 0 || w.X > 11 || w.Y < 0 || w.Y > 500 || w.W < 1 || w.W > 12-w.X || w.H < 1 || w.H > 30 {
 				return Invalid("ウィジェットの種類、配置、または識別子が無効です")
 			}
 			ids[w.ID] = true
@@ -188,15 +189,10 @@ func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) 
 					return err
 				}
 			}
-			if source, ok := w.Options["bmiCollection"].(string); ok && source != "" {
-				if err := requireCollection(ctx, tx, source); err != nil {
-					return err
-				}
-			}
 			if w.Type == "date" && (w.Collection != "" || w.SavedQuery != "" || w.Query != nil) {
 				return Invalid("日付選択にはデータソースを指定できません")
 			}
-			if (w.Type == "form" || w.Type == "counter" || w.Type == "activity") && (w.Collection == "" || w.Query != nil || w.SavedQuery != "") {
+			if (w.Type == "form" || w.Type == "activity") && (w.Collection == "" || w.Query != nil || w.SavedQuery != "") {
 				return Invalid("フォーム・カウンター・活動カレンダーには対象コレクションだけを指定してください")
 			}
 			if w.SavedQuery != "" {
@@ -226,6 +222,9 @@ func saveResource(ctx context.Context, tx pgx.Tx, kind, slug string, value any) 
 		}
 		value = v
 	case Template:
+		for i := range v.Bundle.Pages {
+			upgradeWidgets(&v.Bundle.Pages[i])
+		}
 		v.Slug = slug
 		if !validateName(v.Name) || v.Bundle.Format != 1 || len(v.Bundle.Data) > 0 || len(v.Bundle.Templates) > 0 || v.Bundle.Settings != nil {
 			return Invalid("テンプレートにはコレクション、クエリ、ページだけを含めてください")
@@ -272,20 +271,21 @@ func validateTemplate(b Bundle, automation string) error {
 		}
 	}
 	for _, q := range b.Queries {
-		if !ValidSlug(q.Slug) || queries[q.Slug] || !validateName(q.Name) || !collections[q.Query.Collection] {
+		if !ValidSlug(q.Slug) || queries[q.Slug] || !validateName(q.Name) || (!collections[q.Query.Collection] && !strings.HasPrefix(q.Query.Collection, "@")) {
 			return Invalid("テンプレート内のクエリまたは依存コレクションを確認してください")
 		}
 		if err := q.Query.Validate(); err != nil {
 			return err
 		}
 		for _, src := range q.Query.Sources() {
-			if !collections[src] {
+			if !collections[src] && !strings.HasPrefix(src, "@") {
 				return Invalid("クエリの参照先を含めてください")
 			}
 		}
 		queries[q.Slug] = true
 	}
 	for _, page := range b.Pages {
+		upgradeWidgets(&page)
 		if err := validatePage(page); err != nil {
 			return err
 		}
@@ -298,13 +298,12 @@ func validateTemplate(b Bundle, automation string) error {
 			}
 			if w.Query != nil {
 				for _, src := range w.Query.Sources() {
-					if !collections[src] {
+					if !collections[src] && !strings.HasPrefix(src, "@") {
 						return Invalid("クエリの参照先を含めてください")
 					}
 				}
 			}
-			source, _ := w.Options["bmiCollection"].(string)
-			if source != "" && !collections[source] || w.Collection != "" && !collections[w.Collection] || w.Query != nil && !collections[w.Query.Collection] || w.SavedQuery != "" && !queries[w.SavedQuery] {
+			if w.Collection != "" && !collections[w.Collection] || w.SavedQuery != "" && !queries[w.SavedQuery] {
 				return Invalid("ウィジェットに必要なコレクションと保存済みクエリを含めてください")
 			}
 		}
@@ -325,6 +324,9 @@ func requireCollection(ctx context.Context, db resourceReader, slug string) erro
 func checkQuery(ctx context.Context, db resourceReader, q Query) error {
 	if err := q.Validate(); err != nil {
 		return err
+	}
+	if strings.HasPrefix(q.Collection, "@") {
+		return checkSource(ctx, db, q.Collection[1:])
 	}
 	for _, slug := range q.Sources() {
 		if err := requireCollection(ctx, db, slug); err != nil {

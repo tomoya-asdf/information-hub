@@ -21,7 +21,7 @@
     },
     "qty": {"type": "number", "default": 1, "exclusiveMinimum": 0, "x-order": 3},
     "price": {"type": "number", "minimum": 0, "x-order": 4},
-    "amount": {"type": "number", "x-order": 5, "x-calc": {"op": "multiply", "left": "qty", "right": "price", "decimals": 2}}
+    "amount": {"type": "number", "x-order": 5, "x-formula": "row.qty != null && row.price != null ? Number((row.qty * row.price).toFixed(2)) : null"}
   }
 }
 ```
@@ -30,7 +30,8 @@
 - 新規作成時に default を適用します。x-default の today は端末の現地日付、now は UTC の ISO 日時です。x-keep が true の項目は連続登録時に直前の値を保持します。日付をまたいだ場合は日付を確認してください。
 - x-sources は文字列欄に指定します。「履歴・候補から入力」を開くと入力中の文字列を含む候補を検索します。collection を省くと同じコレクションが検索先です。検索先は最大8個です。各検索先の更新順上位100件から同名の候補をまとめ、最新の10種類まで表示します。入力すると再検索します。
 - field は検索先の文字列項目、detail は補足表示する項目です。copy は「入力先の項目名 → 検索先の項目名」の対応表です。選択すると対応項目を上書きし、検索先にない項目は消去します。コピー後の値は編集可能です。マスタ変更は過去の記録に遡及しません。
-- x-calc は数値欄で add、subtract、multiply、divide を使用できます。left と right は同じレコードの数値項目です。decimals は小数桁数で 0〜12、既定は6です。未入力の計算結果は省略します。循環参照とゼロ除算は保存時にエラーになります。
+- 画像・ファイル列の設定は [添付列と外部データ](files-and-views.md) を参照してください。
+- 旧 x-calc は数値欄で add、subtract、multiply、divide を使用できます。left と right は同じレコードの数値項目です。decimals は小数桁数で 0〜12、既定は6です。未入力の計算結果は省略します。循環参照とゼロ除算は保存時にエラーになります。
 - 計算は保存時に API、MCP、一括操作でも実行します。JavaScript の `x-formula`、`x-validate`、ページへの入力欄の配置は [デザイナー](designer.md) を参照してください。
 - グラフの表示オプション reverse で取得順を反転、scale で縦軸をデータ範囲に合わせます。折れ線の補間を無効にするには smooth を false にします。テーブルの labels には項目名と表示名の対応を指定できます。
 

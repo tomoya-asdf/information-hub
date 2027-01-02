@@ -6,6 +6,8 @@
   import { Grip, Pencil, X } from '$lib/icons';
   import type { Page, Collection, Notify, HubEvent, SavedQuery, Widget } from '$lib/api';
   import Button from '../ui/button/button.svelte';
+  import Layout from './Layout.svelte';
+  import {childIDs,isLayout} from '$lib/widgets';
   import WidgetContent from './WidgetContent.svelte';
 
   let { pages, config, parent, ancestors, collections, edit, notify, widgets, editing, event, queries, configure, remove }: {
@@ -13,6 +15,11 @@
     collections: Collection[]; edit: boolean; notify: Notify; widgets: Widget[]; editing: boolean; event?: HubEvent; queries: SavedQuery[];
     configure: (id: string) => void; remove: (id: string) => void;
   } = $props();
+  const items=$derived.by(()=>{
+    if(editing)return widgets;
+    const nested=new Set(widgets.flatMap(childIDs));
+    return widgets.filter(w=>!nested.has(w.id));
+  });
   const workspace = untrack(() => new Workspace(config, widgets, collections, pages, edit && !editing, notify, parent));
   $effect(() => { workspace.edit=edit && !editing; workspace.collections=collections; workspace.pages=pages; workspace.widgets=widgets; workspace.config=config; });
   $effect(() => {
@@ -52,18 +59,30 @@
   }
 </script>
 
+{#snippet content(widget:Widget)}
+  {#if isLayout(widget)}
+    {@const nested=childIDs(widget).flatMap(id=>widgets.filter(w=>w.id===id))}
+    {#if editing}
+      <p>{nested.map(w=>w.title).join(' · ') || '配置するウィジェットを選択してください'}</p>
+    {:else}
+      <Layout {widget} items={nested} {content}/>
+    {/if}
+  {:else}
+    <WidgetContent designing={editing} {workspace} {pages} {ancestors} revision={workspace.revision} changed={() => workspace.revision++} {collections} edit={edit && !editing} {notify} {widget} {event} {queries} />
+  {/if}
+{/snippet}
 <svelte:window onbeforeunload={unload} />
 {#if workspace.dirty}<small class="count-badge">未保存の変更があります</small>{/if}
 {#if gridError}<p class="error-box" role="alert">グリッドを読み込めませんでした。</p>{/if}
 <div class="grid-stack" class:editing bind:this={container}>
-  {#each widgets as widget (widget.id)}
+  {#each items as widget (widget.id)}
     <div class="grid-stack-item" {...{ 'gs-id': widget.id, 'gs-x': widget.x, 'gs-y': widget.y, 'gs-w': widget.w, 'gs-h': widget.h, 'gs-min-w': 2, 'gs-min-h': 2, 'gs-max-h': 30 }}>
-      <div class="grid-stack-item-content widget-card">
+      <div class="grid-stack-item-content widget-card" data-type={widget.type}>
         <header class="widget-header" class:widget-handle={editing}>
           <h3>{#if editing}<Grip size={16} />{/if}{widget.title}</h3>
           {#if editing}<div class="inline"><Button size="icon" variant="ghost" aria-label={`${widget.title} の設定`} onclick={() => configure(widget.id)}><Pencil size={15} /></Button><Button size="icon" variant="ghost" aria-label={`${widget.title} を取り除く`} onclick={() => remove(widget.id)}><X size={15} /></Button></div>{/if}
         </header>
-        <div class="widget-content"><WidgetContent designing={editing} {workspace} {pages} {ancestors} revision={workspace.revision} changed={() => workspace.revision++} {collections} edit={edit && !editing} {notify} {widget} {event} {queries} /></div>
+        <div class="widget-content">{@render content(widget)}</div>
       </div>
     </div>
   {/each}

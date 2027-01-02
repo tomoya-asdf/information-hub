@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { errorMessage, type HubEvent } from '$lib/api';
-  import { localDay, adjust, totals, summary, shiftMonth } from '$lib/activity';
+  import { localDay, totals, summary, shiftMonth } from '$lib/activity';
 
-  let {collection, counter, options, edit, revision, changed, event}: {
-    collection: string; counter: boolean; options: Record<string, unknown>; edit: boolean;
-    revision: number; changed: () => void; event?: HubEvent
+  let {collection, options, revision, event}: {
+    collection: string; options: Record<string, unknown>;
+    revision: number; event?: HubEvent
   } = $props();
   const date = $derived(String(options.dayField ?? 'day'));
   const field = $derived(String(options.countField ?? 'times'));
@@ -15,12 +15,9 @@
   const month = $derived(selected || current);
   let counts = $state.raw(new Map<string,number>());
   let loading = $state(true);
-  let saving = $state(false);
   let failure = $state('');
-  let warning = $state('');
   let refresh = $state(0);
   const stats = $derived(summary(counts, today, month));
-  const count = $derived(counts.get(today) ?? 0);
   const diff = $derived(stats.total - stats.prior);
 
   onMount(() => {
@@ -35,36 +32,21 @@
     if (event?.collection === collection) void event.id;
     let cancelled = false;
     loading = true;
-    totals(collection, date, field, today, counter, () => cancelled)
+    totals(collection, date, field, today, () => cancelled)
       .then(value => { if (!cancelled) { counts = value; failure = ''; } })
       .catch(e => { if (!cancelled) failure = errorMessage(e); })
       .finally(() => { if (!cancelled) loading = false; });
     return () => { cancelled = true; };
   });
-  async function change(delta: 1 | -1) {
-    if (saving || loading || !edit || failure || (delta < 0 && !count)) return;
-    if (today !== localDay()) { today = localDay(); warning = '日付が変わりました。再度操作してください。'; return; }
-    saving = true; warning = '';
-    try { await adjust(collection, date, field, today, delta); }
-    catch (e) { warning = errorMessage(e); }
-    finally { changed(); saving = false; }
-  }
   function move(by: number) {
     const next = shiftMonth(month, by);
     selected = next === current ? '' : next;
   }
 </script>
 
-<div class="activity-widget" aria-busy={loading || saving}>
+<div class="activity-widget" aria-busy={loading}>
   {#if failure}
     <p class="error-box" role="alert">{failure}</p><button onclick={() => refresh++}>再読み込み</button>
-  {:else if counter}
-    <div class="counter">
-      <button disabled={!edit || loading || saving || !count} onclick={() => change(-1)}>−1</button>
-      <div aria-live="polite"><small>{today}</small><strong>{loading && !count ? '…' : count} 回</strong></div>
-      <button class="plus" disabled={!edit || loading || saving} onclick={() => change(1)}>＋1</button>
-    </div>
-    {#if warning}<p class="error-box" role="alert">{warning}</p>{/if}
   {:else}
     <div class="stats">
       <div>連続実施<strong>{stats.streak} 日</strong><small>{stats.elapsed === 1 ? '昨日まで' : '今日時点'}</small></div>
@@ -98,15 +80,11 @@
 
 <style>
   .activity-widget { padding: 5px; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .counter,.nav,.legend { display:flex; justify-content:center; align-items:center; gap:10px; }
-  .counter { text-align:center; gap:clamp(10px,4vw,40px); }
+  .nav,.legend { display:flex; justify-content:center; align-items:center; gap:10px; }
   strong,small { display:block; }
   strong { font-size:20px; color:var(--ink); line-height:1.4; }
-  .counter strong { font-size:28px; }
   button { border:1px solid var(--line-control); background:var(--surface); border-radius:10px; min-width:36px; min-height:34px; padding:4px 8px; cursor:pointer; }
   button:disabled { opacity:.45; cursor:default; }
-  .counter button { font-size:21px; font-weight:600; min-width:56px; min-height:48px; }
-  .plus { background:var(--primary); color:white; }
   .nav { margin:10px 0; }
   .nav b { flex:1; text-align:center; font-size:16px; }
   .stats { display:grid; grid-template-columns:1fr 1fr; gap:7px; color:var(--muted); }

@@ -9,6 +9,7 @@ const source = z.object({
 export type Source = z.infer<typeof source>;
 export type Field = {
   title?: string; type?: string; format?: string; enum?: unknown[]; default?: unknown;
+  'x-attachment'?: 'image' | 'file';
   'x-default'?: string; 'x-order'?: number; 'x-keep'?: boolean;
   'x-sources'?: Source[]; 'x-formula'?: string; 'x-validate'?: string;
   'x-calc'?: { op: 'add' | 'subtract' | 'multiply' | 'divide'; left: string; right: string; decimals?: number };
@@ -25,40 +26,6 @@ export function initial(fields: Fields, previous?: Values) {
     k, f?.['x-keep'] && previous?.[k] !== undefined ? previous[k] :
       f?.['x-default'] === 'today' ? day : f?.['x-default'] === 'now' ? now.toISOString() : f?.default
   ]).filter(([, v]) => v !== undefined));
-}
-
-// Resolve dependencies independently of JSON property order. Never evaluate template code.
-export function calculate(fields: Fields, input: Values): Values {
-  const out = { ...input };
-  const pending = new Set<string>(), done = new Set<string>();
-  function resolve(key: string): unknown {
-    if (!Object.hasOwn(fields,key)) throw new Error('計算元の項目がありません: ' + key);
-    const rule = fields[key]?.['x-calc'];
-    if (!rule || done.has(key)) return out[key];
-    if (pending.has(key)) throw new Error('計算項目が循環しています: ' + key);
-    pending.add(key);
-    const a = resolve(rule.left), b = resolve(rule.right);
-    delete out[key];
-    if (typeof a === 'number' && typeof b === 'number') {
-      let n: number;
-      switch (rule.op) {
-        case 'add': n = a + b; break;
-        case 'subtract': n = a - b; break;
-        case 'multiply': n = a * b; break;
-        case 'divide': n = a / b; break;
-        default: throw new Error('計算方法を確認してください: ' + key);
-      }
-      const precision = rule.decimals ?? 6;
-      if (!Number.isFinite(n) || !Number.isInteger(precision) || precision < 0 || precision > 12)
-        throw new Error('計算できません: ' + key);
-      out[key] = Number(n.toFixed(precision));
-    }
-    pending.delete(key);
-    done.add(key);
-    return out[key];
-  }
-  for (const key of Object.keys(fields)) resolve(key);
-  return out;
 }
 
 export function fill(fields: Fields, values: Values, key: string, source: Source, row: Values) {

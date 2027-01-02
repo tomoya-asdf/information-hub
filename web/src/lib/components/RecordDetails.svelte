@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, display, errorMessage, pretty, type Collection, type QueryResult } from '$lib/api';
+  import {attachment, urlFor, imageFile} from '$lib/attachments';
   import Dialog from './Dialog.svelte';
 
   let { collections = [], collection, data, recordID, close }: { collections?: Collection[]; collection?: string; data: Record<string, unknown>; recordID?: string; close: () => void } = $props();
@@ -15,6 +16,10 @@
 </script>
 
 <Dialog title={recordID ? 'レコードの詳細' : '行の詳細'} description={recordID} {close} closeLabel="閉じる" wide>
+  {#each Object.values(data) as value}
+    {@const file=attachment(value)}
+    {#if file}<p><a href={urlFor(file)} download={file.name}>{#if imageFile(file)}<img src={urlFor(file)+'?preview=1'} alt={file.name} style="max-width:100%;max-height:45vh" />{/if}↓ {file.name}</a></p>{/if}
+  {/each}
   <pre>{pretty(data)}</pre>
   {#if recordID && related.length}
     <h3>このレコードを参照しているデータ</h3>

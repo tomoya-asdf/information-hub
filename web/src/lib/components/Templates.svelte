@@ -55,7 +55,7 @@
     if (page) return { route: `dashboards/${page.slug}`, label: 'ダッシュボードを開く' };
     const collection = t.bundle.collections?.[0];
     if (collection) return { route: `collections/${collection.slug}`, label: 'コレクションを開く' };
-    if (t.bundle.queries?.length) return { route: 'queries', label: '保存済みクエリを開く' };
+    if (t.bundle.queries?.length) return { route: 'queries', label: 'クエリを開く' };
   }
   async function installBundle(t: Template) {
     await api(`/templates/${t.slug}/install`, 'POST');

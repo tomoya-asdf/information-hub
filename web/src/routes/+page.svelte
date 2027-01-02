@@ -20,8 +20,8 @@
   const nav = [
     { id: 'overview', name: '概要', icon: LayoutDashboard },
     { id: 'collections', name: 'コレクション', icon: Database },
+    { id: 'queries', name: 'クエリ', icon: ArrowDownUp },
     { id: 'dashboards', name: 'ダッシュボード', icon: Boxes },
-    { id: 'queries', name: '保存済みクエリ', icon: ArrowDownUp },
     { id: 'templates', name: 'テンプレート', icon: Layers3 },
   ];
   let user = $state<User>();

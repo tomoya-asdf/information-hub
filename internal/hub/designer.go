@@ -211,6 +211,11 @@ func queryTx(ctx context.Context, tx pgx.Tx, q Query) (QueryResult, error) {
 	if total >= 0 {
 		return QueryResult{Records: rows, Groups: []Object{}, Total: total}, nil
 	}
+	return evaluateRows(ctx, tx, q, rows)
+}
+func evaluateRows(ctx context.Context, tx pgx.Tx, q Query, rows []Record) (QueryResult, error) {
+	var empty QueryResult
+	var err error
 	// Base filters run before joins; where can reference joined fields and formula columns.
 	if len(q.Joins) > 0 || q.Where != "" || len(q.Columns) > 0 {
 		rows = runQuery(Query{Text: q.Text, Filters: q.Filters, Limit: recordScanLimit}, rows).Records

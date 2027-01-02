@@ -4,6 +4,8 @@
 
 フォームの配置、JavaScript による計算やボタン操作、結合・集計とリレーションの例は [ページ・クエリデザイナー](docs/designer.md) にまとめています。
 
+[添付ファイル・外部データ・新しい表示形式の使い方](docs/files-and-views.md) と [読書管理サンプル](docs/examples/reading.json) も利用できます。
+
 AI クライアントからの接続は [MCP Server の設定・ツール一覧](docs/mcp.md) を参照してください。
 
 ## Windows で起動

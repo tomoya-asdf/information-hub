@@ -28,6 +28,11 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
   let dialog = page.getByRole('dialog');
   await dialog.getByLabel('名前').fill(`検証コレクション ${key}`);
   await dialog.getByLabel('識別子').fill(`projects-${key}`);
+  await dialog.getByText('画像・ファイル列を追加').click();
+  await dialog.getByLabel('列形式').selectOption('file');
+  await dialog.getByLabel('列キー').fill('document');
+  await dialog.getByLabel('列の表示名').fill('添付資料');
+  await dialog.getByRole('button',{name:'定義に追加'}).click();
   await dialog.getByRole('button', { name: '作成', exact: true }).click();
   await expect(page.getByRole('heading', { name: `検証コレクション ${key}` })).toBeVisible();
 
@@ -35,8 +40,13 @@ test('set up a workspace, edit records, search, build a dashboard, and install a
   dialog = page.getByRole('dialog');
   await dialog.getByLabel('タイトル').fill(`検証レコード ${key}`);
   await dialog.getByLabel('状態').fill('確認中');
+  await dialog.getByLabel('添付資料').setInputFiles({name:'document.txt',mimeType:'text/plain',buffer:Buffer.alloc(1024*1024+123,65)});
+  await expect(dialog.getByRole('link',{name:/document.txt/})).toBeVisible();
   await dialog.getByRole('button', { name: '追加', exact: true }).click();
   await expect(page.getByRole('cell', { name: `検証レコード ${key}` })).toBeVisible();
+  const link=page.getByRole('link',{name:/document.txt/});
+  const download=await page.request.get((await link.getAttribute('href'))!);
+  expect((await download.body()).length).toBe(1024*1024+123);
   await page.getByRole('button', { name: 'レコードを編集' }).click();
   await page.getByRole('dialog').getByLabel('状態').fill('確認済み');
   await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click();

@@ -88,7 +88,7 @@ test('dashboard widgets and saved queries use the same record details', async ({
   await expect(dialog).toContainText('詳細のみのメモ 0');
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
-  await page.getByRole('link', { name: '保存済みクエリ', exact: true }).click();
+  await page.getByRole('link', { name: 'クエリ', exact: true }).click();
   await page.getByRole('button', { name: '実行' }).click();
   await firstRow.getByRole('button', { name: '詳細' }).click();
   await expect(dialog).toContainText('詳細のみのメモ 0');

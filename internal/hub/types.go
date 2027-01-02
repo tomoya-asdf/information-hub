@@ -107,7 +107,10 @@ type Operation struct {
 	RecordInput
 }
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool     *pgxpool.Pool
+	Outbound *Outbound
+}
 
 func (s *Store) Mutate(ctx context.Context, fn func(pgx.Tx) error) error {
 	tx, err := s.Pool.Begin(ctx)

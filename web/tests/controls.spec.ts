@@ -8,7 +8,7 @@ test('dashboard selections filter before aggregation and BMI uses the latest hei
     { id: 'one', type: 'stat', title: '単一集計', savedQuery: 'filtered', options: { filterWidget: 'combo', filterField: 'code' } },
     { id: 'list', type: 'list', title: '複数', collection: 'choices', options: { value: 'code', label: 'name' } },
     { id: 'many', type: 'stat', title: '複数集計', collection: 'many', options: { filterWidget: 'list', filterField: 'code' } },
-    { id: 'kg', type: 'stat', title: '体重', collection: 'weight', options: { value: 'kg', unit: 'kg', bmiCollection: 'profile' } },
+    { id: 'kg', type: 'stat', title: '体重', collection: 'weight', options: { value: 'kg', unit: 'kg', lookup: 'profile', expression:'lookup.height > 0 ? "BMI " + (row.kg / (lookup.height / 100) ** 2).toFixed(1) : "BMI —"' } },
   ].map((w, i) => ({ ...w, x: i % 2 * 6, y: Math.floor(i / 2) * 3, w: 6, h: 3 }));
   const routes: Record<string, unknown> = {
     setup: { configured: true }, me: { role: 'viewer', email: 'test@example.com' }, collections: [],

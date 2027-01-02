@@ -1,0 +1,592 @@
+{
+  "format": 1,
+  "collections": [
+    {
+      "slug": "books",
+      "name": "書籍",
+      "description": "読みたい本、進捗、読了日、感想、表紙と資料を管理します。",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "title": "書名",
+            "type": "string",
+            "x-order": 0,
+            "minLength": 1
+          },
+          "author": {
+            "title": "著者",
+            "type": "string",
+            "x-order": 1
+          },
+          "status": {
+            "title": "読書状況",
+            "type": "string",
+            "x-order": 2,
+            "enum": [
+              "読みたい",
+              "読書中",
+              "読了",
+              "中断"
+            ],
+            "default": "読みたい"
+          },
+          "genre": {
+            "title": "ジャンル",
+            "type": "string",
+            "x-order": 3
+          },
+          "pages": {
+            "title": "総ページ数",
+            "type": "integer",
+            "x-order": 4,
+            "minimum": 1
+          },
+          "current": {
+            "title": "読んだページ数",
+            "type": "integer",
+            "x-order": 5,
+            "minimum": 0,
+            "x-validate": "row.current == null || row.pages == null || row.current <= row.pages"
+          },
+          "progress": {
+            "title": "進捗（%）",
+            "type": "number",
+            "x-order": 6,
+            "x-formula": "row.status === \"読了\" ? 100 : row.pages > 0 ? Math.round((row.current ?? 0) * 100 / row.pages) : 0"
+          },
+          "started": {
+            "title": "読み始めた日",
+            "type": "string",
+            "x-order": 7,
+            "format": "date"
+          },
+          "finished": {
+            "title": "読了日",
+            "type": "string",
+            "x-order": 8,
+            "format": "date",
+            "x-validate": "row.finished == null || row.started == null || row.started <= row.finished"
+          },
+          "rating": {
+            "title": "評価",
+            "type": "integer",
+            "x-order": 9,
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "cover": {
+            "title": "表紙",
+            "type": "object",
+            "x-order": 10,
+            "x-attachment": "image"
+          },
+          "file": {
+            "title": "添付ファイル",
+            "type": "object",
+            "x-order": 11,
+            "x-attachment": "file"
+          },
+          "memo": {
+            "title": "感想・メモ",
+            "type": "string",
+            "x-order": 12
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "status"
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "slug": "reading",
+      "name": "読書管理",
+      "description": "書名や著者で検索し、読書状況の列を移動して進捗を更新できます。",
+      "widgets": [
+        {
+          "id": "all",
+          "type": "stat",
+          "title": "本棚の合計",
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "options": {
+            "unit": "冊",
+            "value": "count"
+          },
+          "query": {
+            "collection": "books",
+            "metrics": [
+              {
+                "op": "count",
+                "as": "count"
+              }
+            ]
+          }
+        },
+        {
+          "id": "wish",
+          "type": "stat",
+          "title": "読みたい",
+          "x": 3,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "options": {
+            "unit": "冊",
+            "value": "count"
+          },
+          "query": {
+            "collection": "books",
+            "metrics": [
+              {
+                "op": "count",
+                "as": "count"
+              }
+            ],
+            "filters": [
+              {
+                "field": "status",
+                "op": "eq",
+                "value": "読みたい"
+              }
+            ]
+          }
+        },
+        {
+          "id": "reading",
+          "type": "stat",
+          "title": "読書中",
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "options": {
+            "unit": "冊",
+            "value": "count"
+          },
+          "query": {
+            "collection": "books",
+            "metrics": [
+              {
+                "op": "count",
+                "as": "count"
+              }
+            ],
+            "filters": [
+              {
+                "field": "status",
+                "op": "eq",
+                "value": "読書中"
+              }
+            ]
+          }
+        },
+        {
+          "id": "done",
+          "type": "stat",
+          "title": "読了",
+          "x": 9,
+          "y": 0,
+          "w": 3,
+          "h": 2,
+          "options": {
+            "unit": "冊",
+            "value": "count"
+          },
+          "query": {
+            "collection": "books",
+            "metrics": [
+              {
+                "op": "count",
+                "as": "count"
+              }
+            ],
+            "filters": [
+              {
+                "field": "status",
+                "op": "eq",
+                "value": "読了"
+              }
+            ]
+          }
+        },
+        {
+          "id": "search",
+          "type": "text",
+          "title": "書名を検索",
+          "x": 0,
+          "y": 2,
+          "w": 4,
+          "h": 2,
+          "options": {}
+        },
+        {
+          "id": "writer",
+          "type": "text",
+          "title": "著者を検索",
+          "x": 4,
+          "y": 2,
+          "w": 4,
+          "h": 2,
+          "options": {}
+        },
+        {
+          "id": "new",
+          "type": "modal",
+          "title": "本を登録",
+          "x": 8,
+          "y": 2,
+          "w": 4,
+          "h": 2,
+          "options": {
+            "children": [
+              "entry"
+            ],
+            "label": "登録フォーム"
+          }
+        },
+        {
+          "id": "shelf",
+          "type": "tabs",
+          "title": "本棚",
+          "x": 0,
+          "y": 4,
+          "w": 12,
+          "h": 9,
+          "options": {
+            "children": [
+              "board",
+              "covers",
+              "list",
+              "period"
+            ]
+          }
+        },
+        {
+          "id": "distribution",
+          "type": "chart",
+          "title": "ジャンル別の冊数",
+          "x": 0,
+          "y": 13,
+          "w": 6,
+          "h": 5,
+          "options": {
+            "label": "genre",
+            "value": "n"
+          },
+          "query": {
+            "collection": "books",
+            "groupBy": [
+              "genre"
+            ],
+            "metrics": [
+              {
+                "op": "count",
+                "as": "n"
+              }
+            ],
+            "sort": [
+              {
+                "field": "n",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "reviews",
+          "type": "cards",
+          "title": "最近の読了メモ",
+          "x": 6,
+          "y": 13,
+          "w": 6,
+          "h": 5,
+          "options": {
+            "label": "title",
+            "detail": "memo",
+            "image": "cover",
+            "group": "status",
+            "progress": "progress",
+            "labels": {
+              "title": "書名",
+              "author": "著者",
+              "status": "読書状況",
+              "genre": "ジャンル",
+              "pages": "総ページ数",
+              "current": "読んだページ数",
+              "progress": "進捗（%）",
+              "started": "読み始めた日",
+              "finished": "読了日",
+              "rating": "評価",
+              "cover": "表紙",
+              "file": "添付ファイル",
+              "memo": "感想・メモ"
+            },
+            "conditions": []
+          },
+          "query": {
+            "collection": "books",
+            "limit": 15,
+            "sort": [
+              {
+                "field": "finished",
+                "desc": true
+              }
+            ],
+            "filters": [
+              {
+                "field": "status",
+                "op": "eq",
+                "value": "読了"
+              }
+            ]
+          }
+        },
+        {
+          "id": "entry",
+          "type": "form",
+          "title": "書籍を追加",
+          "x": 0,
+          "y": 18,
+          "w": 6,
+          "h": 12,
+          "options": {},
+          "collection": "books"
+        },
+        {
+          "id": "board",
+          "type": "kanban",
+          "title": "読書状況",
+          "x": 0,
+          "y": 30,
+          "w": 12,
+          "h": 7,
+          "options": {
+            "label": "title",
+            "detail": "author",
+            "image": "cover",
+            "group": "status",
+            "progress": "progress",
+            "labels": {
+              "title": "書名",
+              "author": "著者",
+              "status": "読書状況",
+              "genre": "ジャンル",
+              "pages": "総ページ数",
+              "current": "読んだページ数",
+              "progress": "進捗（%）",
+              "started": "読み始めた日",
+              "finished": "読了日",
+              "rating": "評価",
+              "cover": "表紙",
+              "file": "添付ファイル",
+              "memo": "感想・メモ"
+            },
+            "conditions": [
+              {
+                "widget": "search",
+                "op": "contains",
+                "field": "title"
+              },
+              {
+                "widget": "writer",
+                "op": "contains",
+                "field": "author"
+              }
+            ],
+            "lanes": [
+              "読みたい",
+              "読書中",
+              "読了",
+              "中断"
+            ]
+          },
+          "query": {
+            "collection": "books",
+            "limit": 500,
+            "sort": [
+              {
+                "field": "$updatedAt",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "covers",
+          "type": "gallery",
+          "title": "表紙ギャラリー",
+          "x": 0,
+          "y": 37,
+          "w": 12,
+          "h": 7,
+          "options": {
+            "label": "title",
+            "detail": "author",
+            "image": "cover",
+            "group": "status",
+            "progress": "progress",
+            "labels": {
+              "title": "書名",
+              "author": "著者",
+              "status": "読書状況",
+              "genre": "ジャンル",
+              "pages": "総ページ数",
+              "current": "読んだページ数",
+              "progress": "進捗（%）",
+              "started": "読み始めた日",
+              "finished": "読了日",
+              "rating": "評価",
+              "cover": "表紙",
+              "file": "添付ファイル",
+              "memo": "感想・メモ"
+            },
+            "conditions": [
+              {
+                "widget": "search",
+                "op": "contains",
+                "field": "title"
+              },
+              {
+                "widget": "writer",
+                "op": "contains",
+                "field": "author"
+              }
+            ]
+          },
+          "query": {
+            "collection": "books",
+            "limit": 500,
+            "sort": [
+              {
+                "field": "$updatedAt",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "list",
+          "type": "table",
+          "title": "書籍一覧",
+          "x": 0,
+          "y": 44,
+          "w": 12,
+          "h": 7,
+          "options": {
+            "labels": {
+              "title": "書名",
+              "author": "著者",
+              "status": "読書状況",
+              "genre": "ジャンル",
+              "pages": "総ページ数",
+              "current": "読んだページ数",
+              "progress": "進捗（%）",
+              "started": "読み始めた日",
+              "finished": "読了日",
+              "rating": "評価",
+              "cover": "表紙",
+              "file": "添付ファイル",
+              "memo": "感想・メモ"
+            },
+            "columns": [
+              "cover",
+              "title",
+              "author",
+              "status",
+              "progress",
+              "rating",
+              "file",
+              "memo"
+            ],
+            "conditions": [
+              {
+                "widget": "search",
+                "op": "contains",
+                "field": "title"
+              },
+              {
+                "widget": "writer",
+                "op": "contains",
+                "field": "author"
+              }
+            ]
+          },
+          "query": {
+            "collection": "books",
+            "limit": 500,
+            "sort": [
+              {
+                "field": "$updatedAt",
+                "desc": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "period",
+          "type": "gantt",
+          "title": "読書期間",
+          "x": 0,
+          "y": 51,
+          "w": 12,
+          "h": 7,
+          "options": {
+            "label": "title",
+            "start": "started",
+            "end": "finished",
+            "progress": "progress",
+            "labels": {
+              "title": "書名",
+              "author": "著者",
+              "status": "読書状況",
+              "genre": "ジャンル",
+              "pages": "総ページ数",
+              "current": "読んだページ数",
+              "progress": "進捗（%）",
+              "started": "読み始めた日",
+              "finished": "読了日",
+              "rating": "評価",
+              "cover": "表紙",
+              "file": "添付ファイル",
+              "memo": "感想・メモ"
+            },
+            "conditions": [
+              {
+                "widget": "search",
+                "op": "contains",
+                "field": "title"
+              },
+              {
+                "widget": "writer",
+                "op": "contains",
+                "field": "author"
+              }
+            ]
+          },
+          "query": {
+            "collection": "books",
+            "limit": 500,
+            "sort": [
+              {
+                "field": "$updatedAt",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

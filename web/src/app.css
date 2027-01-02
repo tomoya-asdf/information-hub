@@ -339,15 +339,16 @@ textarea.code-input { background: var(--surface-subtle); font: 12px/1.6 ui-monos
 
 /* Keep the saved 12-column geometry intact when reading a form page on a phone. */
 @media (max-width: 760px) {
-  .grid-stack:not(.editing):has(.widget-content :is(form, .activity-widget)) {
+  .grid-stack:not(.editing) {
     display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px;
     height: auto !important; min-height: 0 !important; margin: 0;
   }
-  .grid-stack:not(.editing):has(.widget-content :is(form, .activity-widget)) > .grid-stack-item {
+  .grid-stack:not(.editing) > .grid-stack-item {
     position: relative !important; inset: auto !important; width: 100% !important; height: auto !important;
   }
-  .grid-stack:not(.editing):has(.widget-content :is(form, .activity-widget)) .widget-card {
+  .grid-stack:not(.editing) > .grid-stack-item > .widget-card {
     position: relative !important; inset: auto !important; height: 310px;
   }
-  .grid-stack:not(.editing):has(.widget-content :is(form, .activity-widget)) .widget-card:has(form, .activity-widget) { height: auto !important; }
+  .grid-stack:not(.editing) > .grid-stack-item > .widget-card:is([data-type=date],[data-type=combo],[data-type=checkbox],[data-type=text],[data-type=number],[data-type=button],[data-type=modal],[data-type=stat],[data-type=formula],[data-type=responsive],[data-type=group],[data-type=accordion]) {height:auto;min-height:108px}
+  .grid-stack:not(.editing) > .grid-stack-item > .widget-card:has(form, .activity-widget) { height: auto !important; }
 }

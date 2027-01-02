@@ -135,5 +135,15 @@
 </section>
 
 <style>
+  .form-stack, .list-row, .row-main, details, label, fieldset, pre, input { min-width:0; max-width:100%; box-sizing:border-box; }
+  .form-stack { grid-template-columns:minmax(0,1fr); }
+  .settings-card { overflow-wrap:anywhere; }
+  .row-main :is(strong,small), pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .list-row { flex-wrap:wrap; align-items:flex-start; height:auto; }
+  .list-row .row-main { flex:1 1 240px; }
+  .check-label input {flex:none;}
+  input:not([type=checkbox]) {width:100%;}
+  @media(max-width:560px){.list-row .row-main{flex-basis:100%}}
+
   .collection-options { display: grid; gap: 8px; max-height: 220px; overflow: auto; }
 </style>

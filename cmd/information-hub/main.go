@@ -63,6 +63,10 @@ func run() error {
 	}
 	store := &hub.Store{Pool: pool}
 	outbound := hub.NewOutbound(os.Getenv("HUB_PRIVATE_OUTBOUND_HOSTS"))
+	if err = store.UpgradeWidgets(ctx); err != nil {
+		return err
+	}
+	go store.ExpireUploads(ctx)
 	go store.Dispatch(ctx, outbound)
 	secure, _ := strconv.ParseBool(os.Getenv("HUB_SECURE_COOKIES"))
 	addr := os.Getenv("HUB_ADDR")

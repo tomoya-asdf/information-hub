@@ -1,5 +1,7 @@
 # ページ・クエリデザイナー
 
+[添付列、コンテナ、外部データと表示形式](files-and-views.md) には読書管理の設定例もあります。
+
 ## フォームを作る
 
 1. コレクションに保存先を用意します。例として orders に数値の price と qty を追加します。
@@ -26,7 +28,7 @@
 ハイフンを含む ID には `widgets["start-day"]` を使います。未取得の値には `??` で既定値を設定します。入力の変更時は式に使うデータを比較し、短時間の連続入力をまとめて再評価します。固定名で参照する計算列・ウィジェットの循環は保存時に検査します。動的に計算したキーによる循環は避けてください。
 
 - `+ - * / % **`、比較、`&& || ! ??`、三項演算子、オブジェクト、配列、プロパティ参照に対応します。
-- `Math.round`、`floor`、`ceil`、`abs`、`sqrt`、`pow`、`min`、`max`、`Number`、`String`、`toFixed(0〜12)`、`trim`、`includes`、`toUpperCase`、`toLowerCase`、`length` を使えます。
+- `Math.round`、`floor`、`ceil`、`abs`、`sqrt`、`pow`、`min`、`max`、`Number`、`String`、`toFixed(0〜12)`、`slice`、`trim`、`includes`、`toUpperCase`、`toLowerCase`、`length` を使えます。
 - `Date.now()` と `Date.parse("2027-01-02")` はミリ秒を返します。`hub.today("Asia/Tokyo")`、`hub.date(row.at, "Asia/Tokyo")`、`hub.addDays(row.day, 7)` は YYYY-MM-DD を返します。日時には RFC 3339 を使います。既定は UTC です。
 - `hub.sum(results.orders ?? [], "amount")` は取得したページ内の合計です。同じ形式で `avg`、`min`、`max`、`count` を使えます。全件を集計する場合はクエリの集計を使います。
 - スクリプトでは `const`、`let`、変数への代入、`if / else`、ブロック、`hub` の操作を記述できます。ループ、関数定義、任意モジュール、DOM、ファイル、直接のネットワークアクセス、`eval` は使えません。値は JSON の範囲です。欠損値と null は同じ扱いになり、型の自動変換には制約があります。数値と文字列の比較では明示的に型を揃えてください。ゼロ除算などの非有限値はエラーになります。

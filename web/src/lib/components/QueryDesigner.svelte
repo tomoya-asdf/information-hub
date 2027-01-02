@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { untrack, onMount } from 'svelte';
   import { api, pretty, errorMessage, type Collection, type SavedQuery, type QueryResult, type Query } from '$lib/api';
   import Dialog from './Dialog.svelte';
   import Button from './ui/button/button.svelte';
@@ -14,6 +14,8 @@
   let result=$state<QueryResult>();
   let error=$state('');
   let params=$state(untrack(()=>pretty(draft.query.params ?? {})));
+  let external=$state<{slug:string;format:string}[]>([]);
+  onMount(()=>{api<typeof external>('/sources').then(list=>external=list).catch(e=>error=errorMessage(e))});
   const source=$derived(collections.find(c=>c.slug===q.collection));
   const rows=$derived(result?.groups.length?result.groups:result?.records.map(r=>r.data) ?? []);
   const columns=$derived([...new Set(rows.flatMap(Object.keys))].map(id=>({id,label:id})));
@@ -56,7 +58,7 @@
     <div class="form-grid">
       <label>名前<input required bind:value={draft.name}/></label>
       <label>識別子<input required bind:value={draft.slug} readonly={!!selected}/></label>
-      <label>コレクション<select required bind:value={q.collection}>{#each collections as item}<option value={item.slug}>{item.name}</option>{/each}</select></label>
+      <label>コレクション<select required bind:value={q.collection}>{#each collections as item}<option value={item.slug}>{item.name}</option>{/each}{#each external as item}<option value={'@'+item.slug}>外部 · {item.slug}（{item.format}）</option>{/each}</select></label>
       <label>取得上限<input type="number" min="1" max="500" placeholder="100" bind:value={q.limit}/></label>
     </div>
     <datalist id="query-fields"><option value="$id"></option><option value="$updatedAt"></option>{#each Object.keys(source?.schema.properties ?? {}) as field}<option value={field}></option>{/each}</datalist>
@@ -102,7 +104,7 @@
       <Button size="sm" variant="outline" onclick={()=> (q.metrics??=[]).push({op:'count',as:'count'})}>集計を追加</Button>
     </details>
     <details open={!!q.mutation}><summary>レコード操作</summary>
-      <label>処理<select value={q.mutation?.action ?? ''} onchange={e=>op(e.currentTarget.value)}><option value="">参照</option><option value="create">追加</option><option value="update">更新</option><option value="delete">削除</option></select></label>
+      <label>処理<select disabled={q.collection.startsWith('@')} value={q.mutation?.action ?? ''} onchange={e=>op(e.currentTarget.value)}><option value="">参照</option><option value="create">追加</option><option value="update">更新</option><option value="delete">削除</option></select></label>
       {#if q.mutation}
         <small>取得上限までが操作対象です。保存後にプレビューし、確認してから実行できます。</small>
         {#if q.mutation.action==='create'}<label>追加先<select bind:value={q.mutation.target}><option value="">同じコレクション</option>{#each collections as c}<option value={c.slug}>{c.name}</option>{/each}</select></label>{/if}

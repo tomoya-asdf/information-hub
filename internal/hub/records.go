@@ -79,6 +79,9 @@ func writeRecord(ctx context.Context, tx pgx.Tx, c Collection, schema *jsonschem
 	if op.Action != "create" && op.Action != "update" && op.Action != "upsert" {
 		return record, "", Invalid("無効なレコード操作です")
 	}
+	if err := validateFiles(ctx, tx, c.Schema, op.Data); err != nil {
+		return record, "", err
+	}
 	if _, err := Calculate(ctx, c.Schema, op.Data, true); err != nil {
 		return record, "", err
 	}

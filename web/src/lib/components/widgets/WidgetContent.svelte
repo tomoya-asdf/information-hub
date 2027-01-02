@@ -2,9 +2,11 @@
   import { Activity, CalendarClock } from '$lib/icons';
   import { api, display, errorMessage, formatDate, type Collection, type Notify, type HubEvent, type QueryResult, type SavedQuery, type Widget } from '$lib/api';
   import { untrack } from 'svelte';
-  import { evaluate, widgetOptions, literal, type Workspace } from '$lib/designer.svelte';
+  import { evaluate, literal, type Workspace } from '$lib/designer.svelte';
   import type { Page } from '$lib/api';
   import type { Values } from '$lib/forms';
+  import { conditions,visualizations,type Rule } from '$lib/widgets';
+  import Visual from './Visual.svelte';
   import BoardGrid from './BoardGrid.svelte';
   import { dayFor } from '$lib/designer.svelte';
   import ChoiceWidget from './ChoiceWidget.svelte';
@@ -14,7 +16,8 @@
 
   const visualComponents = { chart: () => import('./Chart.svelte'), map: () => import('./Map.svelte') };
   let { designing, workspace, pages, ancestors, widget, event, queries, collections, edit, notify, revision, changed }: { designing:boolean; workspace: Workspace; pages: Page[]; ancestors: string[]; revision: number; changed: () => void; collections: Collection[]; edit: boolean; notify: Notify; widget: Widget; event?: HubEvent; queries: SavedQuery[] } = $props();
-  const options = $derived(widgetOptions(widget));
+  const options = $derived(widget.options ?? {});
+  const extra=$derived(conditions(Array.isArray(options.conditions)?options.conditions as Rule[]:[],workspace));
   const input = $derived(workspace.value(widget));
   function array(v: unknown): unknown[] { return Array.isArray(v) ? v : v==null || v==='' ? [] : [v]; }
   const selected = $derived(array(input));
@@ -26,7 +29,7 @@
   let lookup=$state<Values>({});
   let formulaError=$state('');
   const locked=$derived(!!computed.readOnlyIf || (!!options.field && workspace.readonly));
-  const standalone=$derived(['date','button','checkbox','formula','number','text','subform','form','activity','counter','markdown'].includes(widget.type));
+  const standalone=$derived(['date','button','checkbox','formula','number','text','subform','form','activity','markdown'].includes(widget.type));
   let host: HTMLDivElement;
   const saved = $derived(queries.find((q) => q.slug === widget.savedQuery));
   const collection = $derived(saved?.query.collection || widget.query?.collection || widget.collection);
@@ -95,6 +98,7 @@
   });
   $effect(() => {
     if(standalone)return;
+    if(extra.error){problem=extra.error;result=undefined;return}
     const slug = widget.savedQuery;
     const base = saved?.query ?? widget.query ?? (widget.collection ? { collection: widget.collection, limit: ['combo', 'list'].includes(widget.type) ? 500 : 100 } : undefined);
     const linked = !!(options.filterWidget || options.filterExpression) && typeof options.filterField === 'string';
@@ -103,22 +107,26 @@
     const condition = options.timezone
       ? {field:options.filterField,op:'dateRange',value:{preset:'day',day:filter[0],timezone:options.timezone}}
       : {field:options.filterField,op:filter.length>1?'in':'eq',value:filter.length>1?filter:filter[0]};
+    const filters=[...(base?.filters ?? []),...extra.filters];
+    if(linked && (filter.length || options.filterExpression))filters.push(filter.length?condition as NonNullable<import('$lib/api').Query['filters']>[number]:{field:options.filterField as string,op:'in',value:[]});
     const query = base && { ...base, ...(options.paramsExpression ? {params:computed.paramsExpression}:{}),
-      ...(linked && (filter.length || options.filterExpression) ? {filters:[...(base.filters ?? []),filter.length?condition:{field:options.filterField,op:'in',value:[]}]}:{}) };
+      ...(filters.length ? {filters}:{}) };
     void revision;
     if (event?.collection === collection || base?.joins?.some(j=>j.collection===event?.collection)) event?.id;
     let active = true;
     loading = true; problem = '';
     if (linked && !options.filterExpression) result = undefined;
-    (slug && ((!linked && !options.paramsExpression) || !saved) ? api<QueryResult>(`/queries/${slug}/run`, 'POST') : api<QueryResult>('/query', 'POST', query)).then((value) => { if (active) result = value; })
+    const run=()=> (slug && ((!extra.filters.length && !linked && !options.paramsExpression) || !saved) ? api<QueryResult>(`/queries/${slug}/run`, 'POST') : api<QueryResult>('/query', 'POST', query)).then((value) => { if (active) result = value; })
       .catch((e) => { if (active) problem = errorMessage(e); }).finally(() => { if (active) loading = false; });
-    return () => { active = false; };
+    const delay=extra.filters.length?setTimeout(run,150):undefined;
+    if(!delay)void run();
+    return () => { active = false; clearTimeout(delay); };
   });
 </script>
 
-{#snippet renderTable()}<DataTable onSelect={options.onSelect || workspace.target?.slug===collection ? item=>void workspace.select(widget,item):undefined} {rows} {columns} getRecord={(row) => recordsByData.get(row)} />{/snippet}
+{#snippet renderTable()}<DataTable timestamps={Array.isArray(options.timestamps)?options.timestamps.map(String):[]} timezone={literal(options.zone)||undefined} onSelect={options.onSelect || workspace.target?.slug===collection ? item=>void workspace.select(widget,item):undefined} {rows} {columns} getRecord={(row) => recordsByData.get(row)} />{/snippet}
 {#snippet renderMarkdown()}<div class="markdown-body">{@html markdown}</div>{/snippet}
-{#snippet renderStat()}<div class="widget-stat"><Activity size={20} /><strong>{display(options.value ? rows[0]?.[String(options.value)] : result?.total)}</strong><span>{String(options.unit ?? '件')}</span>
+{#snippet renderStat()}<div class="widget-stat"><Activity size={20} /><strong>{options.groupCount ? (rows.length===500?'500+':String(rows.length)) : display(options.value ? rows[0]?.[String(options.value)] : result?.total)}</strong><span>{String(options.unit ?? '件')}</span>
   {#if options.expression}
     {#if options.lookup}<a class="secondary" href={'#collections/'+options.lookup}>{display(computed.expression)}</a>
     {:else}<span class="secondary">{display(computed.expression)}</span>{/if}
@@ -162,9 +170,9 @@
     <input type="date" disabled={locked} required aria-label={widget.title} value={String(selected[0] ?? '')} onchange={e => select([e.currentTarget.value || dayFor(widget)])} />
     <button disabled={locked} class="button button-outline button-sm" type="button" onclick={() => select([dayFor(widget)])}>今日</button>
   </div>
-{:else if widget.type === 'activity' || widget.type === 'counter'}
+{:else if widget.type === 'activity'}
   {#key JSON.stringify([widget.type, widget.collection, options])}
-    <ActivityWidget collection={widget.collection ?? ''} counter={widget.type === 'counter'} {options} {edit} {changed} {revision} {event} />
+    <ActivityWidget collection={widget.collection ?? ''} {options} {revision} {event} />
   {/key}
 {:else if widget.type === 'form'}
   {@const target = collections.find(c => c.slug === widget.collection)}
@@ -181,8 +189,12 @@
 {:else if widget.type === 'combo' || widget.type === 'list'}
   <ChoiceWidget {locked} {widget} {rows} {selected} {select} />
 {:else}
-  {@const renderer = { table: renderTable, chart: renderChart, map: renderMap, timeline: renderTimeline, stat: renderStat, markdown: renderMarkdown }[widget.type]}
-  {@render renderer()}
+  {#if Object.hasOwn(visualizations,widget.type)}
+    <Visual {collections} {rows} {options} {lookup} {widget} records={result?.records ?? []} editable={edit && !locked && !widget.savedQuery && !widget.query?.joins?.length && !widget.query?.columns?.length && !widget.query?.metrics?.length && !collection?.startsWith('@')} {notify} {changed} />
+  {:else}
+  {@const renderer = ({ table: renderTable, chart: renderChart, map: renderMap, timeline: renderTimeline, stat: renderStat, markdown: renderMarkdown } as Partial<Record<Widget['type'],import('svelte').Snippet>>)[widget.type]}
+  {#if renderer}{@render renderer()}{/if}
+  {/if}
 {/if}
 </div>
 <style>

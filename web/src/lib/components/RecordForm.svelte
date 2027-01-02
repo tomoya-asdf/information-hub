@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, errorMessage, parseObject, pretty, type Collection, type RecordItem } from '$lib/api';
   import { validateData } from '$lib/validation';
+  import AttachmentField from './AttachmentField.svelte';
   import Suggestions from './Suggestions.svelte';
   import type { Workspace } from '$lib/designer.svelte';
   import type { Widget, QueryResult } from '$lib/api';
@@ -18,6 +19,7 @@
   let jsonMode = $state(false);
   let problem = $state('');
   let busy = $state(false);
+  let uploading=$state(0);
   const calculated = $derived(fields.some(([,f])=>f?.['x-formula']||f?.['x-calc']));
   let preview = $state<Record<string,unknown>>({});
   let choices = $state<Record<string,RecordItem[]>>({});
@@ -56,7 +58,7 @@
     catch (e) { problem = errorMessage(e); }
   }
   async function submit(event: SubmitEvent) {
-    event.preventDefault(); if (busy) return; busy = true; problem = '';
+    event.preventDefault(); if (busy || uploading) return; busy = true; problem = '';
     try {
       const data = await resolve(jsonMode ? parseObject(raw) : values);
       if (workspace && widget?.options?.beforeSave) await workspace.run(String(widget.options.beforeSave),{row:data});
@@ -71,13 +73,17 @@
   <form class="form-stack" aria-label={collection.name} onsubmit={submit}>
     <fieldset disabled={busy || readonly} class="form-stack">
     {#if close}
-    <div class="form-mode"><span>{jsonMode ? 'JSON エディター' : 'フィールド入力'}</span>{#if fields.length}<Button size="sm" variant="outline" onclick={toggle}>{jsonMode ? 'フィールド表示' : 'JSON 表示'}</Button>{/if}</div>{/if}
+    <div class="form-mode"><span>{jsonMode ? 'JSON エディター' : 'フィールド入力'}</span>{#if fields.length}<Button size="sm" variant="outline" disabled={uploading>0} onclick={toggle}>{jsonMode ? 'フィールド表示' : 'JSON 表示'}</Button>{/if}</div>{/if}
     {#if jsonMode}<label>データ<textarea class="code-input" rows="10" bind:value={raw} spellcheck="false" required></textarea></label>
     {:else}
       <div class="entries" class:compact={!close}>
       {#each fields as [key, property] (key)}
         {@const relation=collection.relations?.find(r=>r.field===key)}
         <div class:wide={!!property?.['x-sources']}>
+        {#if property?.['x-attachment']}
+          <span>{property.title || key}{required.includes(key)?' *':''}</span>
+          <AttachmentField title={property.title||key} value={values[key]} image={property['x-attachment']==='image'} pending={v=>uploading+=v?1:-1} change={v=>set(key,v)}/>
+        {:else}
         <label>{property?.title || key}{#if required.includes(key)} <span aria-hidden="true">*</span>{/if}
           {#if relation}
             <select multiple={!!relation.many} required={required.includes(key)} onchange={e=>set(key,relation.many?Array.from(e.currentTarget.selectedOptions,o=>o.value):e.currentTarget.value||undefined)}>
@@ -103,6 +109,7 @@
             <input value={values[key] === undefined ? '' : JSON.stringify(values[key])} readonly placeholder="JSON 表示で編集" />
           {/if}
         </label>
+        {/if}
         {#if property?.['x-sources']}
           <Suggestions field={property} collection={collection.slug} value={values[key]}
             choose={(source,row) => values = fill(properties,values,key,source,row)} />
@@ -113,7 +120,7 @@
     {/if}
     </fieldset>
     {#if problem}<p class="error-box" role="alert">{problem}</p>{/if}
-    <div class="dialog-actions">{#if close}<Button variant="outline" onclick={close}>キャンセル</Button>{/if}<Button type="submit" disabled={busy || readonly}>{record ? '保存' : close ? '追加' : collection.name + 'を登録'}</Button></div>
+    <div class="dialog-actions">{#if close}<Button variant="outline" onclick={close}>キャンセル</Button>{/if}<Button type="submit" disabled={busy || uploading>0 || readonly}>{record ? '保存' : close ? '追加' : collection.name + 'を登録'}</Button></div>
   </form>
 
 <style>

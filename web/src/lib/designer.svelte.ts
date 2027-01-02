@@ -20,14 +20,6 @@ export async function evaluate(context: Context, expressions: Record<string,stri
   context = Object.fromEntries(Object.entries(context).filter(([key])=>new RegExp('\\b'+key+'\\b').test(src)));
   return api<{ values: Values; commands?: Step[] }>('/evaluate','POST',{context,expressions,script});
 }
-// Adapter for bundles created before generic statistic annotations.
-export function widgetOptions(w: Widget): Values {
-  const o=w.options ?? {};
-  if (!o.bmiCollection || o.expression) return o;
-  const height='lookup['+JSON.stringify(o.heightField ?? 'height')+']';
-  const kg='row['+JSON.stringify(o.value ?? 'kg')+']';
-  return {...o,lookup:o.bmiCollection,expression:height+' > 0 && '+kg+' > 0 ? "BMI " + ('+kg+' / ('+height+' / 100) ** 2).toFixed(1) : "BMI —"'};
-}
 const safe = (key: string) => key && !['__proto__','constructor','prototype'].includes(key);
 export class Workspace {
   values = new SvelteMap<string, unknown>();

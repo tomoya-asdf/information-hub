@@ -31,7 +31,7 @@ func relativeDateBounds(value any, now time.Time) (dateBounds, bool) {
 	start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
 	end := start.AddDate(0, 0, 1)
 	switch preset {
-	case "day":
+	case "day", "range":
 		day, ok := options["day"].(string)
 		if !ok {
 			return dateBounds{}, false
@@ -41,6 +41,14 @@ func relativeDateBounds(value any, now time.Time) (dateBounds, bool) {
 			return dateBounds{}, false
 		}
 		end = start.AddDate(0, 0, 1)
+		if preset == "range" {
+			last, _ := options["end"].(string)
+			until, e := time.ParseInLocation(time.DateOnly, last, loc)
+			if e != nil || until.Before(start) {
+				return dateBounds{}, false
+			}
+			end = until.AddDate(0, 0, 1)
+		}
 	case "today":
 	case "yesterday":
 		end = start
